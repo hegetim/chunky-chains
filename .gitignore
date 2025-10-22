@@ -1,0 +1,11 @@
+.bsp/
+.metals/
+.scala-build/
+.vscode/
+
+*.txt
+*.master
+*.json
+*.zip
+
+ilps/

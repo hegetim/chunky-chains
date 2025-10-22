@@ -1,0 +1,89 @@
+//> using scala 3.7.3
+//> using dep com.lihaoyi::os-lib:0.11.5
+//> using dep org.jgrapht:jgrapht-io:1.5.2
+
+import scala.collection.mutable
+
+val (graph, attrs) = readGml(parsePath(args(0)).toIO)
+
+println(mkChunkyChainIlp(graph, 5))
+
+def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
+  def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
+  def y(e: Edge) = s"y${e.from}_${e.to}"
+  val lambda = 2 * (g.numberOfVertices + c - 1) / c
+  val b1 = g.vertices.map: v =>
+    (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
+  val b2 = (0 until lambda).map: i =>
+    g.vertices.map(x(i, _)).mkString(" ", " + ", s" <= $c")
+  val le = for
+    e @ Edge(from, to) <- g.edges
+    i <- 0 until lambda
+    j <- i + 2 until lambda
+    le <- Seq(
+      s" ${x(i, g(from))} + ${x(j, g(to))} - ${y(e)} <= 1",
+      s" ${x(i, g(to))} + ${x(j, g(from))} - ${y(e)} <= 1"
+    )
+  yield le
+  val types =
+    val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
+    val ys = g.edges.map(y)
+    s"Binary\n ${(xs ++ ys).mkString(" ")}"
+  s"""Minimize
+    | ${g.edges.map(y).mkString(" + ")}
+    |Subject To
+    |${(b1 ++ b2 ++ le).mkString("\n")}
+    |$types
+    |""".stripMargin
+
+def readGml(src: java.io.File) =
+  import scala.jdk.CollectionConverters.*
+  import org.jgrapht.nio.gml, org.jgrapht.util.SupplierUtil
+  import org.jgrapht.graph as J
+
+  val jgraph = J.SimpleGraph[Integer, J.DefaultEdge](
+    SupplierUtil.createIntegerSupplier(),
+    SupplierUtil.createDefaultEdgeSupplier(),
+    false
+  )
+  val importer = gml.GmlImporter[Integer, J.DefaultEdge]()
+  importer.setVertexFactory(identity)
+  val attrs = mutable.HashMap.empty[Integer, VertexAttrs]
+  importer.addVertexAttributeConsumer: (vertexPlusLabel, attr) =>
+    vertexPlusLabel.getSecond() match
+      case "label" =>
+        attrs += vertexPlusLabel.getFirst() -> VertexAttrs(attr.getValue())
+      case _ => println(s"unknown attribute $attr of vertex $vertexPlusLabel")
+  importer.importGraph(jgraph, src)
+  val graph = SimpleGraph:
+    def mkLinks(id: Int) = jgraph
+      .edgesOf(id)
+      .asScala
+      .map(jgraph.getEdgeTarget(_).toInt)
+      .toSeq
+    jgraph
+      .vertexSet()
+      .asScala
+      .map(id => Vertex(id, mkLinks(id)))
+      .toIndexedSeq
+
+  (graph = graph, attrs = attrs)
+
+def parsePath(s: String) = os.FilePath(s) match
+  case path: os.RelPath => os.pwd / path
+  case path: os.SubPath => os.pwd / path
+  case path: os.Path    => path
+
+case class VertexAttrs(label: String)
+
+case class Vertex(id: Int, neighbors: Seq[Int])
+case class Edge(from: Int, to: Int)
+case class SimpleGraph(vertices: IndexedSeq[Vertex]):
+  def apply(i: Int) = vertices(i)
+  lazy val numberOfVertices = vertices.size
+  lazy val numberOfEdges = vertices.map(_.neighbors.size).sum / 2
+  lazy val edges = for
+    u <- vertices
+    v <- u.neighbors
+    if v > u.id
+  yield Edge(u.id, v)
