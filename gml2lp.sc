@@ -6,7 +6,7 @@ import scala.collection.mutable
 
 val (graph, attrs) = readGml(parsePath(args(0)).toIO)
 
-println(mkChunkyChainIlp(graph, 5))
+println(mkChunkyChainIlp(graph, 4))
 
 def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
   def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
@@ -34,7 +34,7 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
     |Subject To
     |${(b1 ++ b2 ++ le).mkString("\n")}
     |$types
-    |""".stripMargin
+    |End""".stripMargin
 
 def readGml(src: java.io.File) =
   import scala.jdk.CollectionConverters.*
@@ -53,7 +53,7 @@ def readGml(src: java.io.File) =
     vertexPlusLabel.getSecond() match
       case "label" =>
         attrs += vertexPlusLabel.getFirst() -> VertexAttrs(attr.getValue())
-      case _ => println(s"unknown attribute $attr of vertex $vertexPlusLabel")
+      case _ => // println(s"unknown attribute $attr of vertex $vertexPlusLabel")
   importer.importGraph(jgraph, src)
   val graph = SimpleGraph:
     def mkLinks(id: Int) = jgraph
@@ -61,11 +61,11 @@ def readGml(src: java.io.File) =
       .asScala
       .map(jgraph.getEdgeTarget(_).toInt)
       .toSeq
-    jgraph
-      .vertexSet()
-      .asScala
-      .map(id => Vertex(id, mkLinks(id)))
-      .toIndexedSeq
+    val n = jgraph.vertexSet().size()
+    val vertices = mutable.ArrayBuffer.fill(n)(Vertex(-1, Seq.empty))
+    for id <- jgraph.vertexSet().asScala do
+      vertices(id) = Vertex(id, mkLinks(id))
+    vertices.toIndexedSeq
 
   (graph = graph, attrs = attrs)
 
