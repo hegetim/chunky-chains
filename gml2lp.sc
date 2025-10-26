@@ -6,12 +6,16 @@ import scala.collection.mutable
 
 val (graph, attrs) = readGml(parsePath(args(0)).toIO)
 
-// println(mkChunkyChainIlp(graph, 4))
-println(mkChunkyChainIlpIndex(graph, 4))
+println(mkChunkyChainIlp(graph, 5))
+// println(mkChunkyChainIlpIndex(graph, 5))
+// println(mkChunkyChainIlpMax(graph, 5))
+
+def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
+def y(e: Edge) = s"y${e.from}_${e.to}"
+def z(e: Edge) = s"z${e.from}_${e.to}"
+def yj(j: Int, e: Edge) = s"y${j}_${e.from}_${e.to}"
 
 def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
-  def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
-  def y(e: Edge) = s"y${e.from}_${e.to}"
   val lambda = (3 * g.numberOfVertices) / (2 * c)
   val b1 = g.vertices.map: v =>
     (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
@@ -35,9 +39,6 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
     |End""".stripMargin
 
 def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
-  def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
-  def y(e: Edge) = s"y${e.from}_${e.to}"
-  def z(e: Edge) = s"z${e.from}_${e.to}"
   val lambda = (3 * g.numberOfVertices) / (2 * c)
   val b1 = g.vertices.map: v =>
     (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
@@ -60,6 +61,39 @@ def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
     |Subject To
     |${(b1 ++ b2 ++ duv ++ le).mkString("\n")}
     |Binary\n ${(xs ++ ys).mkString(" ")}
+    |End""".stripMargin
+
+def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
+  val lambda = (3 * g.numberOfVertices) / (2 * c)
+  val b1 = g.vertices.map: v =>
+    (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
+  val b2 = (0 until lambda).map: i =>
+    g.vertices.map(x(i, _)).mkString(" ", " + ", s" <= $c")
+  val e0 = for
+    e @ Edge(from, to) <- g.edges
+    se <- Seq(
+      s"${x(0, g(from))} - ${x(0, g(to))} + ${yj(0, e)} <= 1",
+      s"${x(0, g(to))} - ${x(0, g(from))} + ${yj(0, e)} <= 1"
+    )
+  yield se
+  val ey = for
+    e @ Edge(from, to) <- g.edges
+    i <- 1 until lambda
+    se <- Seq(
+      s"${x(i, g(from))} - ${x(i, g(to))} + ${yj(0, e)} <= 1",
+      s"${x(i, g(to))} - ${x(i, g(from))} + ${yj(0, e)} <= 1",
+      s"${x(i - 1, g(from))} - ${x(i, g(to))} + ${yj(1, e)} <= 1",
+      s"${x(i, g(to))} - ${x(i - 1, g(from))} + ${yj(1, e)} <= 1",
+      s"${x(i, g(from))} - ${x(i - 1, g(to))} + ${yj(2, e)} <= 1",
+      s"${x(i - 1, g(to))} - ${x(i, g(from))} + ${yj(2, e)} <= 1"
+    )
+  yield se
+  val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
+  s"""Maximize
+    |${g.edges.flatMap(e => (0 to 2).map(yj(_, e))).mkString(" ", " + ", "")}
+    |Subject To
+    |${(b1 ++ b2 ++ e0 ++ ey).mkString("\n")}
+    |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
 
 def readGml(src: java.io.File) =
