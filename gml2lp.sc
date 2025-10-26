@@ -35,7 +35,6 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
     |End""".stripMargin
 
 def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
-  def w(v: Vertex) = s"w${v.id}"
   def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
   def y(e: Edge) = s"y${e.from}_${e.to}"
   def z(e: Edge) = s"z${e.from}_${e.to}"
@@ -44,25 +43,22 @@ def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
     (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
   val b2 = (0 until lambda).map: i =>
     g.vertices.map(x(i, _)).mkString(" ", " + ", s" <= $c")
-  val iv = g.vertices.map: v =>
-    (0 until lambda)
-      .map(j => s"${j + 1} ${x(j, v)}")
-      .mkString(s"-${w(v)} + ", " + ", " = 0")
   val duv = g.edges.flatMap: e =>
     Seq(
-      s"${w(g(e.from))} - ${w(g(e.to))} + ${z(e)} >= 0",
-      s"${w(g(e.to))} - ${w(g(e.from))} + ${z(e)} >= 0"
+      (0 until lambda)
+        .map(j => s"${j + 1} ${x(j, g(e.from))} - ${j + 1} ${x(j, g(e.to))}")
+        .mkString(" ", " + ", s" - ${z(e)} <= 0"),
+      (0 until lambda)
+        .map(j => s"${j + 1} ${x(j, g(e.to))} - ${j + 1} ${x(j, g(e.from))}")
+        .mkString(" ", " + ", s" - ${z(e)} <= 0")
     )
   val le = g.edges.map(e => s"${z(e)} - $lambda ${y(e)} <= 1")
   val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
   val ys = g.edges.map(y)
-  val obj = g.edges
-    .flatMap(e => Seq(y(e), s"${1.0 / lambda} ${z(e)}"))
-    .mkString(" + ")
   s"""Minimize
-    | $obj
+    | ${g.edges.map(y).mkString(" + ")}
     |Subject To
-    |${(b1 ++ b2 ++ iv ++ duv ++ le).mkString("\n")}
+    |${(b1 ++ b2 ++ duv ++ le).mkString("\n")}
     |Binary\n ${(xs ++ ys).mkString(" ")}
     |End""".stripMargin
 
