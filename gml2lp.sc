@@ -11,7 +11,7 @@ println(mkChunkyChainIlp(graph, 4))
 def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
   def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
   def y(e: Edge) = s"y${e.from}_${e.to}"
-  val lambda = 2 * (g.numberOfVertices + c - 1) / c
+  val lambda = (3 * g.numberOfVertices) / (2 * c)
   val b1 = g.vertices.map: v =>
     (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
   val b2 = (0 until lambda).map: i =>
@@ -25,15 +25,12 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
       s" ${x(i, g(to))} + ${x(j, g(from))} - ${y(e)} <= 1"
     )
   yield le
-  val types =
-    val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
-    val ys = g.edges.map(y)
-    s"Binary\n ${(xs ++ ys).mkString(" ")}"
+  val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
   s"""Minimize
     | ${g.edges.map(y).mkString(" + ")}
     |Subject To
     |${(b1 ++ b2 ++ le).mkString("\n")}
-    |$types
+    |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
 
 def readGml(src: java.io.File) =
