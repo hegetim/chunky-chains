@@ -5,15 +5,21 @@
 import scala.collection.mutable
 
 val (graph, attrs) = readGml(parsePath(args(0)).toIO)
+val binSize = 8
 
-println(mkChunkyChainIlp(graph, 5))
-// println(mkChunkyChainIlpIndex(graph, 5))
-// println(mkChunkyChainIlpMax(graph, 5))
+// println(mkChunkyChainIlp(graph, binSize))
+// println(mkChunkyChainIlpIndex(graph, binSize))
+println(mkChunkyChainIlpMax(graph, binSize))
 
 def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
 def y(e: Edge) = s"y${e.from}_${e.to}"
 def z(e: Edge) = s"z${e.from}_${e.to}"
 def yj(j: Int, e: Edge) = s"y${j}_${e.from}_${e.to}"
+
+def breakSymmetries(g: SimpleGraph, c: Int) =
+  val tau = (g.numberOfVertices + c - 1) / c
+  for i <- 0 until tau
+  yield g.vertices.map(x(i, _)).mkString(" ", " + ", s" >= 1")
 
 def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
   val lambda = (3 * g.numberOfVertices) / (2 * c)
@@ -30,11 +36,12 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
       s" ${x(i, g(to))} + ${x(j, g(from))} - ${y(e)} <= 1"
     )
   yield le
+  val sym = breakSymmetries(g, c)
   val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
   s"""Minimize
     | ${g.edges.map(y).mkString(" + ")}
     |Subject To
-    |${(b1 ++ b2 ++ le).mkString("\n")}
+    |${(b1 ++ b2 ++ le ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
 
@@ -54,12 +61,13 @@ def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
         .mkString(" ", " + ", s" - ${z(e)} <= 0")
     )
   val le = g.edges.map(e => s"${z(e)} - $lambda ${y(e)} <= 1")
+  val sym = breakSymmetries(g, c)
   val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
   val ys = g.edges.map(y)
   s"""Minimize
     | ${g.edges.map(y).mkString(" + ")}
     |Subject To
-    |${(b1 ++ b2 ++ duv ++ le).mkString("\n")}
+    |${(b1 ++ b2 ++ duv ++ le ++ sym).mkString("\n")}
     |Binary\n ${(xs ++ ys).mkString(" ")}
     |End""".stripMargin
 
@@ -88,11 +96,12 @@ def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
       s"${x(i - 1, g(to))} - ${x(i, g(from))} + ${yj(2, e)} <= 1"
     )
   yield se
+  val sym = breakSymmetries(g, c)
   val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
   s"""Maximize
     |${g.edges.flatMap(e => (0 to 2).map(yj(_, e))).mkString(" ", " + ", "")}
     |Subject To
-    |${(b1 ++ b2 ++ e0 ++ ey).mkString("\n")}
+    |${(b1 ++ b2 ++ e0 ++ ey ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
 
