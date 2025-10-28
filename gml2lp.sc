@@ -1,5 +1,5 @@
 //> using scala 3.7.3
-//> using dep com.lihaoyi::os-lib:0.11.5
+//> using dep com.lihaoyi::os-lib:0.11.6
 //> using dep org.jgrapht:jgrapht-io:1.5.2
 
 import scala.collection.mutable
@@ -9,12 +9,16 @@ val binSize = 8
 
 // println(mkChunkyChainIlp(graph, binSize))
 // println(mkChunkyChainIlpIndex(graph, binSize))
-println(mkChunkyChainIlpMax(graph, binSize))
+// println(mkChunkyChainIlpMax(graph, binSize))
+println(mkChunkyChainIlpMax2(graph, binSize, symConstraints = false))
 
 def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
 def y(e: Edge) = s"y${e.from}_${e.to}"
 def z(e: Edge) = s"z${e.from}_${e.to}"
 def yj(j: Int, e: Edge) = s"y${j}_${e.from}_${e.to}"
+
+def lpHeader(g: SimpleGraph, c: Int) =
+  s"\\ n=${g.numberOfVertices}, m=${g.numberOfEdges}, c=$c"
 
 def breakSymmetries(g: SimpleGraph, c: Int) =
   val tau = (g.numberOfVertices + c - 1) / c
@@ -38,7 +42,8 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
   yield le
   val sym = breakSymmetries(g, c)
   val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
-  s"""Minimize
+  s"""${lpHeader(g, c)}
+    |Minimize
     | ${g.edges.map(y).mkString(" + ")}
     |Subject To
     |${(b1 ++ b2 ++ le ++ sym).mkString("\n")}
@@ -64,7 +69,8 @@ def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
   val sym = breakSymmetries(g, c)
   val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
   val ys = g.edges.map(y)
-  s"""Minimize
+  s"""${lpHeader(g, c)}
+    |Minimize
     | ${g.edges.map(y).mkString(" + ")}
     |Subject To
     |${(b1 ++ b2 ++ duv ++ le ++ sym).mkString("\n")}
@@ -80,28 +86,56 @@ def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
   val e0 = for
     e @ Edge(from, to) <- g.edges
     se <- Seq(
-      s"${x(0, g(from))} - ${x(0, g(to))} + ${yj(0, e)} <= 1",
-      s"${x(0, g(to))} - ${x(0, g(from))} + ${yj(0, e)} <= 1"
+      s" ${x(0, g(from))} - ${x(0, g(to))} + ${yj(0, e)} <= 1",
+      s" ${x(0, g(to))} - ${x(0, g(from))} + ${yj(0, e)} <= 1"
     )
   yield se
   val ey = for
     e @ Edge(from, to) <- g.edges
     i <- 1 until lambda
     se <- Seq(
-      s"${x(i, g(from))} - ${x(i, g(to))} + ${yj(0, e)} <= 1",
-      s"${x(i, g(to))} - ${x(i, g(from))} + ${yj(0, e)} <= 1",
-      s"${x(i - 1, g(from))} - ${x(i, g(to))} + ${yj(1, e)} <= 1",
-      s"${x(i, g(to))} - ${x(i - 1, g(from))} + ${yj(1, e)} <= 1",
-      s"${x(i, g(from))} - ${x(i - 1, g(to))} + ${yj(2, e)} <= 1",
-      s"${x(i - 1, g(to))} - ${x(i, g(from))} + ${yj(2, e)} <= 1"
+      s" ${x(i, g(from))} - ${x(i, g(to))} + ${yj(0, e)} <= 1",
+      s" ${x(i, g(to))} - ${x(i, g(from))} + ${yj(0, e)} <= 1",
+      s" ${x(i - 1, g(from))} - ${x(i, g(to))} + ${yj(1, e)} <= 1",
+      s" ${x(i, g(to))} - ${x(i - 1, g(from))} + ${yj(1, e)} <= 1",
+      s" ${x(i, g(from))} - ${x(i - 1, g(to))} + ${yj(2, e)} <= 1",
+      s" ${x(i - 1, g(to))} - ${x(i, g(from))} + ${yj(2, e)} <= 1"
     )
   yield se
   val sym = breakSymmetries(g, c)
   val xs = (0 until lambda).flatMap(i => g.vertices.map(x(i, _)))
-  s"""Maximize
+  s"""${lpHeader(g, c)}
+    |Maximize
     |${g.edges.flatMap(e => (0 to 2).map(yj(_, e))).mkString(" ", " + ", "")}
     |Subject To
     |${(b1 ++ b2 ++ e0 ++ ey ++ sym).mkString("\n")}
+    |Binary\n ${xs.mkString(" ")}
+    |End""".stripMargin
+
+def mkChunkyChainIlpMax2(g: SimpleGraph, c: Int, symConstraints: Boolean) =
+  val lambda = (3 * g.numberOfVertices) / (2 * c)
+  val b1 = g.vertices.map: v =>
+    (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
+  val b2 = (0 until lambda).map: i =>
+    g.vertices.map(x(i, _)).mkString(" ", " + ", s" <= $c")
+  val yu = for e <- g.edges; i <- 0 until lambda
+  yield s" ${yj(i, e)} - ${x(i, g(e.from))} <= 0"
+  val yv = for
+    e <- g.edges
+    y0 = s" ${yj(0, e)} - ${x(0, g(e.to))} - ${x(1, g(e.to))} <= 0"
+    yi = (1 until lambda - 1).map: j =>
+      s" ${yj(j, e)} - ${x(j - 1, g(e.to))} - ${x(j, g(e.to))} - ${x(j + 1, g(e.to))} <= 0"
+    yl = s" ${yj(lambda - 1, e)} - ${x(lambda - 2, g(e.to))} - ${x(lambda - 1, g(e.to))} <= 0"
+    res <- y0 +: yi :+ yl
+  yield res
+  val sym = if symConstraints then breakSymmetries(g, c) else List.empty
+  val xs = for v <- g.vertices; i <- 0 until lambda yield x(i, v)
+  val obj = for e <- g.edges; i <- 0 until lambda yield yj(i, e)
+  s"""${lpHeader(g, c)}
+    |Maximize
+    |${obj.mkString(" ", " + ", "")}
+    |Subject To
+    |${(b1 ++ b2 ++ yu ++ yv ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
 
@@ -110,7 +144,7 @@ def readGml(src: java.io.File) =
   import org.jgrapht.nio.gml, org.jgrapht.util.SupplierUtil
   import org.jgrapht.graph as J
 
-  val jgraph = J.SimpleGraph[Integer, J.DefaultEdge](
+  val graphBuffer = J.SimpleGraph[Integer, J.DefaultEdge](
     SupplierUtil.createIntegerSupplier(),
     SupplierUtil.createDefaultEdgeSupplier(),
     false
@@ -123,17 +157,19 @@ def readGml(src: java.io.File) =
       case "label" =>
         attrs += vertexPlusLabel.getFirst() -> VertexAttrs(attr.getValue())
       case _ => // println(s"unknown attribute $attr of vertex $vertexPlusLabel")
-  importer.importGraph(jgraph, src)
+  importer.importGraph(graphBuffer, src)
+  val jg = graphBuffer
   val graph = SimpleGraph:
-    def mkLinks(id: Int) = jgraph
+    def mkLinks(id: Int) = jg
       .edgesOf(id)
       .asScala
-      .map(jgraph.getEdgeTarget(_).toInt)
+      .map: e =>
+        val to = jg.getEdgeTarget(e).toInt
+        if to == id then jg.getEdgeSource(e).toInt else to
       .toSeq
-    val n = jgraph.vertexSet().size()
+    val n = jg.vertexSet().size()
     val vertices = mutable.ArrayBuffer.fill(n)(Vertex(-1, Seq.empty))
-    for id <- jgraph.vertexSet().asScala do
-      vertices(id) = Vertex(id, mkLinks(id))
+    for id <- jg.vertexSet().asScala do vertices(id) = Vertex(id, mkLinks(id))
     vertices.toIndexedSeq
 
   (graph = graph, attrs = attrs)
