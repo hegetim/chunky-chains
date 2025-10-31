@@ -5,12 +5,19 @@
 import scala.collection.mutable
 
 val (graph, attrs) = readGml(parsePath(args(0)).toIO)
-val binSize = 8
+val binSize = 4
 
 // println(mkChunkyChainIlp(graph, binSize))
 // println(mkChunkyChainIlpIndex(graph, binSize))
 // println(mkChunkyChainIlpMax(graph, binSize))
-println(mkChunkyChainIlpMax2(graph, binSize, symConstraints = false))
+println(
+  mkChunkyChainIlpMax2(
+    graph,
+    binSize,
+    useSymmetryConstraints = true,
+    useSecondaryObjective = true
+  )
+)
 
 def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
 def y(e: Edge) = s"y${e.from}_${e.to}"
@@ -112,23 +119,32 @@ def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
 
-def mkChunkyChainIlpMax2(g: SimpleGraph, c: Int, symConstraints: Boolean) =
+def mkChunkyChainIlpMax2(
+    g: SimpleGraph,
+    c: Int,
+    useSymmetryConstraints: Boolean,
+    useSecondaryObjective: Boolean
+) =
   val lambda = (3 * g.numberOfVertices) / (2 * c)
   val b1 = g.vertices.map: v =>
     (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
   val b2 = (0 until lambda).map: i =>
     g.vertices.map(x(i, _)).mkString(" ", " + ", s" <= $c")
+  val s =
+    if useSecondaryObjective then
+      (g.numberOfEdges + 2.0) / (g.numberOfEdges + 1.0)
+    else 1
   val yu = for e <- g.edges; i <- 0 until lambda
-  yield s" ${yj(i, e)} - ${x(i, g(e.from))} <= 0"
+  yield s" ${yj(i, e)} - $s ${x(i, g(e.from))} <= 0"
   val yv = for
     e <- g.edges
-    y0 = s" ${yj(0, e)} - ${x(0, g(e.to))} - ${x(1, g(e.to))} <= 0"
+    y0 = s" ${yj(0, e)} - $s ${x(0, g(e.to))} - ${x(1, g(e.to))} <= 0"
     yi = (1 until lambda - 1).map: j =>
-      s" ${yj(j, e)} - ${x(j - 1, g(e.to))} - ${x(j, g(e.to))} - ${x(j + 1, g(e.to))} <= 0"
-    yl = s" ${yj(lambda - 1, e)} - ${x(lambda - 2, g(e.to))} - ${x(lambda - 1, g(e.to))} <= 0"
+      s" ${yj(j, e)} - ${x(j - 1, g(e.to))} - $s ${x(j, g(e.to))} - ${x(j + 1, g(e.to))} <= 0"
+    yl = s" ${yj(lambda - 1, e)} - ${x(lambda - 2, g(e.to))} - $s ${x(lambda - 1, g(e.to))} <= 0"
     res <- y0 +: yi :+ yl
   yield res
-  val sym = if symConstraints then breakSymmetries(g, c) else List.empty
+  val sym = if useSymmetryConstraints then breakSymmetries(g, c) else List.empty
   val xs = for v <- g.vertices; i <- 0 until lambda yield x(i, v)
   val obj = for e <- g.edges; i <- 0 until lambda yield yj(i, e)
   s"""${lpHeader(g, c)}
