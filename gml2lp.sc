@@ -32,6 +32,10 @@ def breakSymmetries(g: SimpleGraph, c: Int) =
   for i <- 0 until tau
   yield g.vertices.map(x(i, _)).mkString(" ", " + ", s" >= 1")
 
+// ********************
+// *     classic      *
+// ********************
+
 def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
   val lambda = (3 * g.numberOfVertices) / (2 * c)
   val b1 = g.vertices.map: v =>
@@ -56,6 +60,10 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
     |${(b1 ++ b2 ++ le ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
+
+// ********************
+// *      index       *
+// ********************
 
 def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
   val lambda = (3 * g.numberOfVertices) / (2 * c)
@@ -83,6 +91,10 @@ def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
     |${(b1 ++ b2 ++ duv ++ le ++ sym).mkString("\n")}
     |Binary\n ${(xs ++ ys).mkString(" ")}
     |End""".stripMargin
+
+// ********************
+// * maximizing (old) *
+// ********************
 
 def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
   val lambda = (3 * g.numberOfVertices) / (2 * c)
@@ -119,6 +131,10 @@ def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
 
+// ********************
+// * maximizing (new) *
+// ********************
+
 def mkChunkyChainIlpMax2(
     g: SimpleGraph,
     c: Int,
@@ -154,6 +170,16 @@ def mkChunkyChainIlpMax2(
     |${(b1 ++ b2 ++ yu ++ yv ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
+
+// ********************
+// * vertex cover ilp *
+// ********************
+
+def mkChunkyChainIlpMax2(
+    g: SimpleGraph,
+    c: Int,
+    useSecondaryObjective: Boolean
+) = ??? // todo
 
 def readGml(src: java.io.File) =
   import scala.jdk.CollectionConverters.*
