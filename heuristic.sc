@@ -9,7 +9,7 @@ println(pcaOrder(graph).mkString(", "))
 
 def pcaOrder(graph: SimpleGraph): Seq[Int] =
   val m = floydWarshallApsp(graph.numberOfVertices, withUnitWeights(graph, 1.0))
-  val c0 = firstPrincipalComponent(m).getColumn(0)
+  val c0 = firstPrincipalComponent(m)
   c0.toArray.zipWithIndex.sortBy(_._1).map(_._2)
 
 def firstPrincipalComponent(m: RealMatrix) =
@@ -18,7 +18,7 @@ def firstPrincipalComponent(m: RealMatrix) =
   val ed = EigenDecomposition(cov)
   val firstIndex = ed.getRealEigenvalues.zipWithIndex.maxBy(_._1)._2
   val firstVector = ed.getV.getColumnVector(firstIndex)
-  m.multiply(MatrixUtils.createColumnRealMatrix(firstVector.toArray()))
+  m.operate(firstVector)
 
 def withUnitWeights(g: SimpleGraph, unit: Double) = g.edges.map:
   case Edge(from, to) => WeightedEdge(from, to, unit)
