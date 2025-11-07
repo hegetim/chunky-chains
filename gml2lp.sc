@@ -1,8 +1,52 @@
 import scala.collection.{BitSet, mutable}
 import core.*
 
-val (graph, attrs) = readGml(parsePath(args(0)).toIO)
-val binSize = 5
+val (inPath, outPath) = parsePath(args(0)) -> parsePath(args(1))
+
+if !os.isDir(outPath) then sys.error(s"$outPath is not a directory")
+if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
+
+for
+  gml <- os.list(inPath).filter(_.ext == "gml");
+  graph <- safeReadGml(gml).toOption
+do
+  val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
+  println:
+    s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binSize"
+  os.write(
+    outPath / s"${gml.baseName}_c${binSize}_max2.lp",
+    mkChunkyChainIlpMax2(
+      graph,
+      binSize,
+      useSecondaryObjective = false,
+      useSymmetryConstraints = false
+    )
+  )
+  os.write(
+    outPath / s"${gml.baseName}_c${binSize}_max2s.lp",
+    mkChunkyChainIlpMax2(
+      graph,
+      binSize,
+      useSecondaryObjective = true,
+      useSymmetryConstraints = false
+    )
+  )
+  os.write(
+    outPath / s"${gml.baseName}_c${binSize}_vc.lp",
+    mkChunkyChainIlpVC(
+      graph,
+      binSize,
+      useSecondaryObjective = false
+    )
+  )
+  os.write(
+    outPath / s"${gml.baseName}_c${binSize}_vcs.lp",
+    mkChunkyChainIlpVC(
+      graph,
+      binSize,
+      useSecondaryObjective = true
+    )
+  )
 
 // println(mkChunkyChainIlp(graph, binSize))
 // println(mkChunkyChainIlpIndex(graph, binSize))
@@ -15,13 +59,20 @@ val binSize = 5
 //     useSecondaryObjective = true
 //   )
 // )
-println(mkChunkyChainIlpVC(graph, binSize, useSecondaryObjective = false))
+// println(mkChunkyChainIlpVC(graph, binSize, useSecondaryObjective = false))
 
 // val gicVc = greedyIndependentCover(graph)
 // println(s"GIC: ${gicVc.size} $gicVc")
 // println()
 // val mdgVc = maximumDegreeGreedy(graph)
 // println(s"MDG: ${mdgVc.size} $mdgVc")
+
+def safeReadGml(path: os.Path) =
+  val gml = scala.util.Try:
+    readGml(path.toIO).graph
+  if gml.isFailure then
+    println(s"[FAILURE] ${path.baseName}.gml: ${gml.failed.get.getMessage()}")
+  gml
 
 def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
 def y(e: Edge) = s"y${e.from}_${e.to}"
@@ -194,7 +245,8 @@ def mkChunkyChainIlpVC(
     useSecondaryObjective: Boolean
 ) =
   val lambda = binBound(g, c)
-  val vc = maximumDegreeGreedy(g)
+  val (mdg, gic) = maximumDegreeGreedy(g) -> greedyIndependentCover(g)
+  val vc = if gic.size < mdg.size then gic else mdg
   val b1c = for v <- g.vertices if vc(v.id)
   yield (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
   val b1i = for v <- g.vertices if !vc(v.id)
