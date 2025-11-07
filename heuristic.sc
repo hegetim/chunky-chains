@@ -6,13 +6,23 @@ import scala.collection.mutable
 import core.*
 
 val (graph, attrs) = readGml(parsePath(args(0)).toIO)
-// println(pcaOrder(graph).mkString(", "))
+val binSize = 4
 
 // be sure to read Aconet!
 // val order = IndexedSeq(5, 9, 10, 8, 11, 12, 19, 1, 16, 20, 21, 0, 6, 7, 15, 2,
-// 4, 17, 22, 3, 13, 14, 18)
-println(orderedCCMax(graph, 4, pcaOrder(graph).toIndexedSeq))
+//   4, 17, 22, 3, 13, 14, 18)
+// println(orderedCCMax(graph, binSize, order))
 
+println("pca-order:")
+val pcao = pcaOrder(graph)
+println(pcao.mkString("[", ", ", "]"))
+println(orderedCCMax(graph, binSize, pcao))
+println("bfs-order:")
+val bfso = bfsOrder(graph)
+println(bfso.mkString("[", ", ", "]"))
+println(orderedCCMax(graph, binSize, bfso))
+
+// todo secondary objective
 def orderedCCMax(g: SimpleGraph, c: Int, vs: IndexedSeq[Int]) =
   val M = AdjacencyMatrix(g)
   val S = Array.fill(g.numberOfVertices, c)(0) // number of short edges
@@ -31,13 +41,26 @@ def orderedCCMax(g: SimpleGraph, c: Int, vs: IndexedSeq[Int]) =
           link = s
       S(i)(t) = best
       B(i)(t) = link
+    end for
+  end for
 
-  println(S.map(_.mkString(", ")).mkString("\n"))
-  S(g.numberOfVertices - 1).max
-  // todo restore bins...
-  // todo secondary objective
+  // println(S.map(_.mkString(", ")).mkString("\n"))
+  val (res, k0) = S(g.numberOfVertices - 1).zipWithIndex.max
+  val bins = mutable.ArrayBuffer(k0 + 1)
+  var (i, j, k) = (g.numberOfVertices - 1, B(g.numberOfVertices - 1)(k0), k0)
+  while j != -1 do
+    i -= k + 1
+    k = j
+    j = B(i)(k)
+    bins += k + 1
+  res -> bins.reverse.toIndexedSeq
+end orderedCCMax
 
-def pcaOrder(graph: SimpleGraph): Seq[Int] =
+def bfsOrder(graph: SimpleGraph) =
+  val start = graph.vertices.minBy(_.neighbors.size).id
+  breadthFirstSearch(graph, start)
+
+def pcaOrder(graph: SimpleGraph) =
   val m = floydWarshallApsp(graph.numberOfVertices, withUnitWeights(graph, 1.0))
   val c0 = firstPrincipalComponent(m)
   ArraySeq.unsafeWrapArray(c0.toArray).zipWithIndex.sortBy(_._1).map(_._2)
@@ -72,6 +95,20 @@ def floydWarshallApsp(numberOfVertices: Int, edges: Seq[WeightedEdge]) =
   dist
 end floydWarshallApsp
 
+def breadthFirstSearch(g: SimpleGraph, start: Int) =
+  val result = mutable.ArrayBuffer(start)
+  val queue = mutable.ArrayDeque(start)
+  val explored = mutable.BitSet(start)
+  while queue.nonEmpty do
+    val u = queue.removeHead()
+    for v <- g(u).neighbors if !explored(v) do
+      explored += v
+      result += v
+      queue += v
+  if result.size != g.numberOfVertices then sys.error("graph disconnected")
+  result.toIndexedSeq
+end breadthFirstSearch
+
 extension (data: RealMatrix)
   def apply(col: Int, row: Int) = data.getEntry(row, col)
   def update(col: Int, row: Int, newVal: Double) =
@@ -94,6 +131,7 @@ object Matrix:
       colMeans.setEntry(i, StatUtils.mean(m.getColumn(i)))
     for i <- 0 until m.getRowDimension do
       m.setRowVector(i, m.getRowVector(i).subtract(colMeans))
+end Matrix
 
 class AdjacencyMatrix(g: SimpleGraph):
   private val n = g.numberOfVertices
@@ -109,3 +147,4 @@ class AdjacencyMatrix(g: SimpleGraph):
     if u > v then apply(v, u) else m(u * n + v)
   def apply(u: Vertex, v: Vertex): Boolean = apply(u.id, v.id)
   def apply(e: Edge): Boolean = apply(e.from, e.to)
+end AdjacencyMatrix

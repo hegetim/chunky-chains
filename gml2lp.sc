@@ -47,6 +47,7 @@ do
       useSecondaryObjective = true
     )
   )
+end for
 
 // println(mkChunkyChainIlp(graph, binSize))
 // println(mkChunkyChainIlpIndex(graph, binSize))
@@ -124,6 +125,7 @@ def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
     |${(b1 ++ b2 ++ le ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
+end mkChunkyChainIlp
 
 // ********************
 // *      index       *
@@ -153,6 +155,7 @@ def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
     |${(b1 ++ b2 ++ duv ++ le ++ sym).mkString("\n")}
     |Binary\n ${(xs ++ ys).mkString(" ")}
     |End""".stripMargin
+end mkChunkyChainIlpIndex
 
 // ********************
 // * maximizing (old) *
@@ -190,6 +193,7 @@ def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
     |${(b1 ++ b2 ++ e0 ++ ey ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
+end mkChunkyChainIlpMax
 
 // ********************
 // * maximizing (new) *
@@ -216,6 +220,7 @@ def mkChunkyChainIlpMax2(
     |${(b1 ++ b2 ++ yu ++ yv ++ sym).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
+end mkChunkyChainIlpMax2
 
 def shortEdgeConstraints(g: SimpleGraph, lambda: Int, sndObj: Boolean) =
   val s =
@@ -233,6 +238,7 @@ def shortEdgeConstraints(g: SimpleGraph, lambda: Int, sndObj: Boolean) =
     res <- y0 +: yi :+ yl
   yield res
   (yu = yu, yv = yv)
+end shortEdgeConstraints
 
 // ********************
 // * vertex cover ilp *
@@ -278,6 +284,7 @@ def mkChunkyChainIlpVC(
     |${(b1c ++ b1i ++ b2 ++ yu ++ yv ++ vi).mkString("\n")}
     |Binary\n ${xs.mkString(" ")}
     |End""".stripMargin
+end mkChunkyChainIlpVC
 
 def greedyIndependentCover(g: SimpleGraph) =
   val cover = mutable.BitSet.empty
@@ -298,8 +305,9 @@ def greedyIndependentCover(g: SimpleGraph) =
         degrees(v) -= 1
         covered += v
     for u <- g(i).neighbors :+ i do deleted += u
-
+  end while
   cover.toImmutable
+end greedyIndependentCover
 
 def maximumDegreeGreedy(g: SimpleGraph) =
   val cover = mutable.BitSet.empty
@@ -320,5 +328,6 @@ def maximumDegreeGreedy(g: SimpleGraph) =
     for u <- g(i).neighbors if !deleted(u) do
       degrees(u) -= 1
       covered += u
-
+  end while
   cover.toImmutable
+end maximumDegreeGreedy

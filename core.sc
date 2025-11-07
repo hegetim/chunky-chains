@@ -34,6 +34,7 @@ def readGml(src: java.io.File) =
     vertices.toIndexedSeq
 
   (graph = graph, attrs = attrs)
+end readGml
 
 def parsePath(s: String) = os.FilePath(s) match
   case path: os.RelPath => os.pwd / path
@@ -60,3 +61,4 @@ case class SimpleGraph(vertices: IndexedSeq[Vertex]):
     v <- u.neighbors
     if v > u.id
   yield Edge(u.id, v)
+end SimpleGraph
