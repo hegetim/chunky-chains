@@ -1,5 +1,12 @@
 import scala.collection.mutable
 
+def safeReadGml(path: os.Path) =
+  val gml = scala.util.Try:
+    readGml(path.toIO).graph
+  if gml.isFailure then
+    println(s"[FAILURE] ${path.baseName}.gml: ${gml.failed.get.getMessage()}")
+  gml
+
 def readGml(src: java.io.File) =
   import scala.jdk.CollectionConverters.*
   import org.jgrapht.nio.gml, org.jgrapht.util.SupplierUtil
@@ -49,12 +56,15 @@ case class WeightedEdge(from: Int, to: Int, weight: Double):
   def unweighted = Edge(from, to)
 
 case class SimpleGraph(vertices: IndexedSeq[Vertex]):
+  val numberOfVertices = vertices.size
+  def apply(i: Int) = vertices(i)
+
   if vertices.exists(_.neighbors.isEmpty) then sys.error("isolated vertex")
   if vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size) then
     sys.error("multi edges")
+  if breadthFirstSearch(this, 0).size != numberOfVertices then
+    sys.error("graph disconnected")
 
-  def apply(i: Int) = vertices(i)
-  lazy val numberOfVertices = vertices.size
   lazy val numberOfEdges = vertices.map(_.neighbors.size).sum / 2
   lazy val edges = for
     u <- vertices
@@ -62,3 +72,16 @@ case class SimpleGraph(vertices: IndexedSeq[Vertex]):
     if v > u.id
   yield Edge(u.id, v)
 end SimpleGraph
+
+def breadthFirstSearch(g: SimpleGraph, start: Int) =
+  val result = mutable.ArrayBuffer(start)
+  val queue = mutable.ArrayDeque(start)
+  val explored = mutable.BitSet(start)
+  while queue.nonEmpty do
+    val u = queue.removeHead()
+    for v <- g(u).neighbors if !explored(v) do
+      explored += v
+      result += v
+      queue += v
+  result.toIndexedSeq
+end breadthFirstSearch

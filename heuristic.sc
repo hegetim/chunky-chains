@@ -5,22 +5,46 @@ import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
 import core.*
 
-val (graph, attrs) = readGml(parsePath(args(0)).toIO)
-val binSize = 4
+val inPath = parsePath(args(0))
+if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
-// be sure to read Aconet!
-// val order = IndexedSeq(5, 9, 10, 8, 11, 12, 19, 1, 16, 20, 21, 0, 6, 7, 15, 2,
-//   4, 17, 22, 3, 13, 14, 18)
-// println(orderedCCMax(graph, binSize, order))
+val results = mutable.ArrayBuffer("file;mode;n;m;c;obj;bins")
 
-println("pca-order:")
-val pcao = pcaOrder(graph)
-println(pcao.mkString("[", ", ", "]"))
-println(orderedCCMax(graph, binSize, pcao))
-println("bfs-order:")
-val bfso = bfsOrder(graph)
-println(bfso.mkString("[", ", ", "]"))
-println(orderedCCMax(graph, binSize, bfso))
+for
+  gml <- os.list(inPath).filter(_.ext == "gml");
+  graph <- safeReadGml(gml).toOption
+do
+  val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
+  println:
+    s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binSize"
+
+  val bfso = bfsOrder(graph)
+  val (objVal = objValBfs, bins = binsBfs) = orderedCCMax(graph, binSize, bfso)
+  results += mkResultLine(gml, "bfs", graph, binSize, objValBfs, bfso, binsBfs)
+
+  val pcao = pcaOrder(graph)
+  val (objVal = objValPca, bins = binsPca) = orderedCCMax(graph, binSize, pcao)
+  results += mkResultLine(gml, "pca", graph, binSize, objValPca, pcao, binsPca)
+end for
+
+os.write(os.pwd / "result.csv", results.mkString("\n"))
+
+def mkResultLine(
+    path: os.Path,
+    mode: String,
+    g: SimpleGraph,
+    c: Int,
+    obj: Double,
+    order: IndexedSeq[Int],
+    binSizes: IndexedSeq[Int]
+) =
+  var i = 0
+  val bins = (for size <- binSizes yield
+    i += size
+    order.slice(i - size, i).mkString(",")
+  ).mkString("|")
+  s"${path.toString};$mode;${g.numberOfVertices};${g.numberOfEdges};$c;$obj;$bins"
+end mkResultLine
 
 // todo secondary objective
 def orderedCCMax(g: SimpleGraph, c: Int, vs: IndexedSeq[Int]) =
@@ -53,7 +77,7 @@ def orderedCCMax(g: SimpleGraph, c: Int, vs: IndexedSeq[Int]) =
     k = j
     j = B(i)(k)
     bins += k + 1
-  res -> bins.reverse.toIndexedSeq
+  (objVal = res, bins = bins.reverse.toIndexedSeq)
 end orderedCCMax
 
 def bfsOrder(graph: SimpleGraph) =
@@ -94,20 +118,6 @@ def floydWarshallApsp(numberOfVertices: Int, edges: Seq[WeightedEdge]) =
 
   dist
 end floydWarshallApsp
-
-def breadthFirstSearch(g: SimpleGraph, start: Int) =
-  val result = mutable.ArrayBuffer(start)
-  val queue = mutable.ArrayDeque(start)
-  val explored = mutable.BitSet(start)
-  while queue.nonEmpty do
-    val u = queue.removeHead()
-    for v <- g(u).neighbors if !explored(v) do
-      explored += v
-      result += v
-      queue += v
-  if result.size != g.numberOfVertices then sys.error("graph disconnected")
-  result.toIndexedSeq
-end breadthFirstSearch
 
 extension (data: RealMatrix)
   def apply(col: Int, row: Int) = data.getEntry(row, col)

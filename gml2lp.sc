@@ -68,13 +68,6 @@ end for
 // val mdgVc = maximumDegreeGreedy(graph)
 // println(s"MDG: ${mdgVc.size} $mdgVc")
 
-def safeReadGml(path: os.Path) =
-  val gml = scala.util.Try:
-    readGml(path.toIO).graph
-  if gml.isFailure then
-    println(s"[FAILURE] ${path.baseName}.gml: ${gml.failed.get.getMessage()}")
-  gml
-
 def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
 def y(e: Edge) = s"y${e.from}_${e.to}"
 def z(e: Edge) = s"z${e.from}_${e.to}"
