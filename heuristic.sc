@@ -43,7 +43,7 @@ def mkResultLine(
     i += size
     order.slice(i - size, i).mkString(",")
   ).mkString("|")
-  s"${path.toString};$mode;${g.numberOfVertices};${g.numberOfEdges};$c;$obj;$bins"
+  s"${path.baseName};$mode;${g.numberOfVertices};${g.numberOfEdges};$c;$obj;$bins"
 end mkResultLine
 
 // todo secondary objective
