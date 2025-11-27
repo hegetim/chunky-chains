@@ -46,17 +46,17 @@ def mkResultLine(
   s"${path.baseName};$mode;${g.numberOfVertices};${g.numberOfEdges};$c;$obj;$bins"
 end mkResultLine
 
-// todo secondary objective
 def orderedCCMax(g: SimpleGraph, c: Int, vs: IndexedSeq[Int]) =
   val M = AdjacencyMatrix(g)
-  val S = Array.fill(g.numberOfVertices, c)(0) // number of short edges
+  val S = Array.fill(g.numberOfVertices, c)(0.0) // weighted #short-edges
   val B = Array.fill(g.numberOfVertices, c)(-1) // back links
+  val l = (g.numberOfEdges + 2.0) / (g.numberOfEdges + 1.0)
   for i <- 0 until g.numberOfVertices do
-    var mu0 = 0 // number of intra-cluster edges
+    var mu0 = 0.0 // weighted number of intra-cluster edges
     for t <- 0 until c if i - t >= 0 do
-      mu0 += (for j <- i - t + 1 to i if M(vs(i - t), vs(j)) yield 1).sum
+      mu0 += l * (for j <- i - t + 1 to i if M(vs(i - t), vs(j)) yield 1).sum
       var (best, link) = (mu0, -1)
-      var mu1 = 0 // number of length-1-edges
+      var mu1 = 0.0 // number of length-1-edges
       for s <- 0 until c if i - t - s > 0 do
         mu1 += (for j <- i - t to i if M(vs(i - t - s - 1), vs(j)) yield 1).sum
         val next = S(i - t - 1)(s) + mu0 + mu1
