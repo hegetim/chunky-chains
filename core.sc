@@ -50,8 +50,10 @@ def parsePath(s: String) = os.FilePath(s) match
 
 case class VertexAttrs(label: String)
 
-case class Vertex(id: Int, neighbors: Seq[Int])
-case class Edge(from: Int, to: Int)
+case class Vertex(id: Int, neighbors: Seq[Int]):
+  def degree = neighbors.size
+case class Edge(from: Int, to: Int):
+  override def toString() = s"$from->$to"
 case class WeightedEdge(from: Int, to: Int, weight: Double):
   def unweighted = Edge(from, to)
 
