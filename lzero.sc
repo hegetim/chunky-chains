@@ -1,32 +1,29 @@
+import scala.util.Random
 import scala.concurrent.duration.Duration
 import scala.collection.mutable
 import core.*
 
-val (graph = graph) = readGml(parsePath(args(0)).toIO)
-val binCapacity = args(1).toInt
+val path = parsePath(args(0))
+val graph = safeReadGml(path).getOrElse(sys.exit)
 
-// println(bfsSpanningTree(graph, start = 0).mkString("bfs: [", ", ", "]"))
-// println(greedyDegSpanningTree(graph).mkString("greedy: [", ", ", "]"))
-// println(dfsSpanningTree(graph, start = 0).mkString("bfs: [", ", ", "]"))
+val vertexWithMaxDeg = graph.vertices.maxBy(_.degree).id
+val tree = bfsSpanningTree(graph, start = vertexWithMaxDeg)
 
-val minDeg = graph.vertices.minBy(_.degree).id
-val maxDeg = graph.vertices.maxBy(_.degree).id
-val trees = List(
-  "bfs-min" -> bfsSpanningTree(graph, start = minDeg),
-  "bfs-max" -> bfsSpanningTree(graph, start = maxDeg),
-  "bfs-0" -> bfsSpanningTree(graph, start = 0),
-  "dfs-min" -> dfsSpanningTree(graph, start = minDeg),
-  "dfs-max" -> dfsSpanningTree(graph, start = maxDeg),
-  "dfs-0" -> dfsSpanningTree(graph, start = 0),
-  "greedy" -> greedyDegSpanningTree(graph)
-)
+val cMin = graph.vertices.map(_.degree).max / 3 + 1
+val cMax = graph.numberOfVertices + 1 / 2
 
-for (label, tree) <- trees do
+val opt = binSearch(cMin, cMax): binCapacity =>
   val start = System.nanoTime()
+  val res = solvePerfectChain(graph, binCapacity, tree)
+
   println:
-    val res = solvePerfectChain(graph, binCapacity, tree)
-      .fold("infeasible")(_.mkString("[", ", ", "]"))
-    s"$label: ${Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0}s -> $res"
+    val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
+    val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
+    s"${path.baseName};lzero-bfs-max-shuffle;$binCapacity;${time}s;$solution"
+
+  res.isDefined
+
+println(s"${path.baseName};minimum-c;$opt;;")
 
 def solvePerfectChain(
     graph: SimpleGraph,
@@ -87,12 +84,13 @@ enum Action:
 class EdgeState(var action: Action, val edge: Edge)
 
 def bfsSpanningTree(graph: SimpleGraph, start: Int) =
+  val random = Random(0xdeadbeef)
   val result = mutable.ArrayBuffer.empty[Edge]
   val queue = mutable.ArrayDeque(start)
   val explored = mutable.BitSet(start)
   while queue.nonEmpty do
     val u = queue.removeHead()
-    for v <- graph(u).neighbors if !explored(v) do
+    for v <- random.shuffle(graph(u).neighbors) if !explored(v) do
       explored += v
       result += Edge(u, v)
       queue += v
@@ -128,3 +126,13 @@ def dfsSpanningTree(graph: SimpleGraph, start: Int) =
     else stack.removeLast()
   result.toIndexedSeq
 end dfsSpanningTree
+
+def binSearch(from: Int, to: Int)(runMin: (i: Int) => Boolean): Int =
+  if from == to then to
+  else
+    val m = from + (to - from) / 2
+    val res = runMin(m)
+    if res then
+      if from == m then m
+      else binSearch(from, m)(runMin)
+    else binSearch(m + 1, to)(runMin)
