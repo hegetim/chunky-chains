@@ -5,9 +5,10 @@ import scala.concurrent.duration.Duration
 import scala.collection.mutable
 
 import SimpleGraph.*, PerfectChain.*
+import scala.collection.mutable.BitSet
 
 @main def lzero(path: os.Path) =
-  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit)
+  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
 
   val vertexWithMaxDeg = graph.vertices.maxBy(_.degree).id
   val tree = bfsSpanningTree(graph, start = vertexWithMaxDeg)
@@ -131,4 +132,44 @@ object PerfectChain:
       else stack.removeLast()
     result.toIndexedSeq
   end dfsSpanningTree
+
+  def maxLeafTree(graph: SimpleGraph) =
+    val start = graph.vertices.maxBy(_.degree).id
+    val w2 = mutable.ArrayDeque(start)
+    val w1 = mutable.ArrayDeque.empty[Int]
+    val w0 = mutable.ArrayDeque.empty[Int]
+    val uw = Array.tabulate(graph.numberOfVertices): v =>
+      mutable.BitSet(graph(v).neighbors*) -= start
+    val res = mutable.ArrayBuffer.empty[Edge]
+
+    def expandAt(u: Int) =
+      println(s"expand at $u with uw=${uw(u).mkString("[", ",", "]")}")
+      for v <- uw(u).toSeq do
+        v +=: w2
+        for w <- graph(v).neighbors do uw(w) -= v
+        res += Edge(u, v)
+
+    expandAt(start)
+
+    while res.size < graph.numberOfVertices - 1 do
+      if w2.nonEmpty then
+        val u = w2.removeLast()
+        println(s"w2: processing $u")
+        if uw(u).size == 1 then u +=: w1 else expandAt(u)
+      else if w1.nonEmpty then
+        val u = w1.removeLast()
+        println(s"w1: processing $u")
+        // check this case again! // check this case again!!!
+        if uw(u).size == 1 && uw(uw(u).head).size == 2 then u +=: w0
+        else expandAt(u)
+      else expandAt(w0.removeHead())
+    end while
+
+    res.toIndexedSeq
+  end maxLeafTree
+
+  @main def mlst(path: os.Path) =
+    val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
+    println(maxLeafTree(graph))
+    println(bfsSpanningTree(graph, graph.vertices.maxBy(_.degree).id))
 end PerfectChain
