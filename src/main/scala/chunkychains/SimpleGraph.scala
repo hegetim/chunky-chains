@@ -19,6 +19,9 @@ case class SimpleGraph(vertices: IndexedSeq[Vertex]):
     v <- u.neighbors
     if v > u.id
   yield Edge(u.id, v)
+
+  def show =
+    s"graph {\n${vertices.zipWithIndex.map((v, i) => s"  $i: [${v.neighbors.mkString(", ")}]").mkString("\n")}\n}"
 end SimpleGraph
 
 object SimpleGraph:
@@ -56,8 +59,9 @@ object SimpleGraph:
           result += v
           v = links(v)
         assert(v == from)
-        result.reverseInPlace()
-        return result.toSeq
+        result += v
+        return result.toSeq.reverse
+      end if
       for v <- g(u).neighbors if links(v) == -1 do
         queue += v
         links(v) = u

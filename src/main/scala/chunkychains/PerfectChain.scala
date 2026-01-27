@@ -4,33 +4,26 @@ import scala.util.Random
 import scala.concurrent.duration.Duration
 import scala.collection.mutable
 
-import SimpleGraph.*, PerfectChain.*
-import chunkychains.MatrixTools.largestEntry
+import SimpleGraph.*, PerfectChain.*, MatrixTools.*
 
 @main def lzero(path: os.Path) =
   val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
 
-  val vertexWithMaxDeg = graph.vertices.maxBy(_.degree).id
-  val bfsTree = bfsSpanningTree(graph, start = vertexWithMaxDeg)
-  val mlTree = maxLeafTree(graph)
-
-  val tree =
-    val bfsSize = numberOfLeafs(bfsTree)
-    val mlSize = numberOfLeafs(mlTree)
-    println(s"[#leafs] bfsTree: $bfsSize, mlTree: $mlSize")
-    if bfsSize > mlSize then bfsTree else mlTree
+  val lspath = longestShortestPath(graph)
+  val forest = mkConnectingForest(graph, lspath)
 
   val cMin = graph.vertices.map(_.degree).max / 3 + 1
   val cMax = graph.numberOfVertices + 1 / 2
 
   val opt = binSearch(cMin, cMax): binCapacity =>
     val start = System.nanoTime()
-    val res = PerfectChain.fromSpanningTree(graph, binCapacity, tree)
+    val res =
+      PerfectChain.fromLongestShortestPath(graph, binCapacity, lspath, forest)
 
     println:
       val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
       val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
-      s"${path.baseName};lzero-bfs-max-shuffle;$binCapacity;${time}s;$solution"
+      s"${path.baseName};lzero-longest-shortest-path;$binCapacity;${time}s;$solution"
 
     res.isDefined
 
@@ -41,6 +34,23 @@ end lzero
   val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
   println(maxLeafTree(graph))
   println(bfsSpanningTree(graph, graph.vertices.maxBy(_.degree).id))
+
+@main def lspath(path: os.Path) =
+  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
+  val lspath = longestShortestPath(graph)
+  val forest = mkConnectingForest(graph, lspath)
+  println(s"input: ${graph.show}")
+  println(s"path: <${lspath.mkString(", ")}>")
+  println(s"forest: [${forest.mkString(", ")}]")
+
+  val pseudoWeighted = MatrixTools.withUnitWeights(graph, 1.0)
+  val matrix =
+    MatrixTools.floydWarshallApsp(graph.numberOfVertices, pseudoWeighted)
+  val (value = value, column = from, row = to) = matrix.largestEntry
+  println(s"apsp:\n${matrix.show}")
+  println(s"largest entry ($value) at row=$to (->to) column=$from (-> from)")
+  // PerfectChain.fromLongestShortestPath(graph, binCapacity, lspath, forest)
+end lspath
 
 @main def lzero_mlst(path: os.Path, binCapacity: Int) =
   val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
@@ -63,6 +73,20 @@ end lzero
     val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
     s"${path.baseName};lzero-longest-shortest-path;$binCapacity;${time}s;$solution"
 end lzero_mlst
+
+@main def lzero_lsp(path: os.Path, binCapacity: Int) =
+  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
+  val lspath = longestShortestPath(graph)
+  val forest = mkConnectingForest(graph, lspath)
+  println(s"lspath-size: ${{ lspath.size }}")
+  println:
+    val start = System.nanoTime()
+    val res =
+      PerfectChain.fromLongestShortestPath(graph, binCapacity, lspath, forest)
+    val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
+    val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
+    s"${path.baseName};lzero-longest-shortest-path;$binCapacity;${time}s;$solution"
+end lzero_lsp
 
 object PerfectChain:
   def fromSpanningTree(
