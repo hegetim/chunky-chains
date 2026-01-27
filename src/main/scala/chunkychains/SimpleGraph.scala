@@ -44,6 +44,27 @@ object SimpleGraph:
     result.toIndexedSeq
   end breadthFirstSearch
 
+  def shortestPath(g: SimpleGraph, from: Int, to: Int): Seq[Int] =
+    val queue = mutable.ArrayDeque(from)
+    val links = Array.fill(g.numberOfVertices)(-1)
+    while queue.nonEmpty do
+      val u = queue.removeHead()
+      if u == to then
+        val result = mutable.ArrayBuffer(to)
+        var v = links(u)
+        while v != -1 && v != from do
+          result += v
+          v = links(v)
+        assert(v == from)
+        result.reverseInPlace()
+        return result.toSeq
+      for v <- g(u).neighbors if links(v) == -1 do
+        queue += v
+        links(v) = u
+    end while
+    assert(false, s"$to unreachable from $from")
+  end shortestPath
+
   class AdjacencyMatrix(g: SimpleGraph):
     private val n = g.numberOfVertices
     private val m = mutable.BitSet.empty
