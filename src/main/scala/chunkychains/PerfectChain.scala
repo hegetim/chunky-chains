@@ -100,12 +100,15 @@ object PerfectChain:
     val remaining = mutable.ArrayDeque.from(spanningTree)
     val state = mutable.ArrayDeque.empty[EdgeState]
 
+    val counter = Array.fill(n * n)(0L)
+
     // initialize
     bins(n) = 1
     pos(remaining.head.from) = n
 
     while remaining.nonEmpty do
       var edge = remaining.removeHead()
+      counter(edge.from * n + edge.to) += 1
 
       pos(edge.to) = pos(edge.from) - 1 // edge starts as a left
       bins(pos(edge.to)) += 1
@@ -132,15 +135,20 @@ object PerfectChain:
           case Action.Join => // edge gets removed
             pos(edge.to) = -1
             state.removeHead()
-            if state.isEmpty then return None
+            if state.isEmpty then { printNonZero(counter, n); return None }
             edge +=: remaining
             edge = state.head.edge
             knownInfeasible = true
         end match
       end while
     end while
+    printNonZero(counter, n)
     Some(pos)
   end fromSpanningTree
+
+  private def printNonZero(xs: Array[Long], n: Int) =
+    for i <- 0 until n; j <- 0 until n if xs(i * n + j) != 0 do
+      println(s"$i -> $j: ${xs(i * n + j)}")
 
   def fromLongestShortestPath(
       graph: SimpleGraph,
