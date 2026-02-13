@@ -100,7 +100,9 @@ object PerfectChain:
     val remaining = mutable.ArrayDeque.from(spanningTree)
     val state = mutable.ArrayDeque.empty[EdgeState]
 
-    val counter = Array.fill(n * n)(0L)
+    val edgeCtr = Array.fill(n * n)(0L)
+    var capCtr = 0L
+    var triagCtr = 0L
 
     // initialize
     bins(n) = 1
@@ -108,7 +110,7 @@ object PerfectChain:
 
     while remaining.nonEmpty do
       var edge = remaining.removeHead()
-      counter(edge.from * n + edge.to) += 1
+      edgeCtr(edge.from * n + edge.to) += 1
 
       pos(edge.to) = pos(edge.from) - 1 // edge starts as a left
       bins(pos(edge.to)) += 1
@@ -117,9 +119,10 @@ object PerfectChain:
       // while infeasible do repair
       var knownInfeasible = false
       while knownInfeasible
-        || bins(pos(edge.to)) > c
-        || graph(edge.to).neighbors.exists: w =>
+        || (bins(pos(edge.to)) > c && { capCtr += 1; true })
+        || (graph(edge.to).neighbors.exists: w =>
           pos(w) != -1 && (pos(edge.to) - pos(w)).abs >= 2
+            && { triagCtr += 1; true })
       do
         knownInfeasible = false
         bins(pos(edge.to)) -= 1
@@ -135,20 +138,32 @@ object PerfectChain:
           case Action.Join => // edge gets removed
             pos(edge.to) = -1
             state.removeHead()
-            if state.isEmpty then { printNonZero(counter, n); return None }
+            if state.isEmpty then
+              printCtrs(n, edgeCtr, spanningTree, capCtr, triagCtr)
+              return None
             edge +=: remaining
             edge = state.head.edge
             knownInfeasible = true
         end match
       end while
     end while
-    printNonZero(counter, n)
+    printCtrs(n, edgeCtr, spanningTree, capCtr, triagCtr)
     Some(pos)
   end fromSpanningTree
 
-  private def printNonZero(xs: Array[Long], n: Int) =
-    for i <- 0 until n; j <- 0 until n if xs(i * n + j) != 0 do
-      println(s"$i -> $j: ${xs(i * n + j)}")
+  private def printCtrs(
+      n: Int,
+      edgeCtr: Array[Long],
+      tree: Seq[Edge],
+      capCtr: Long,
+      triagCtr: Long
+  ) =
+    println(f"prunings after infeasible triangles: $triagCtr%,d")
+    println(f"prunings after overfull buckets: $capCtr%,d")
+    println("number of dequeue operations per edge:")
+    for Edge(from, to) <- tree do
+      println(f"$from%d -> $to%d: ${edgeCtr(from * n + to)}%,d")
+  end printCtrs
 
   def fromLongestShortestPath(
       graph: SimpleGraph,

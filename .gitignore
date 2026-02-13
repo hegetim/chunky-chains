@@ -7,6 +7,9 @@
 *.master
 *.json
 *.zip
+*.swp
+*.swo
+*.log
 
 ilps/
 project/project
