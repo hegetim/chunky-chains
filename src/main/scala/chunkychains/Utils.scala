@@ -8,6 +8,9 @@ given scala.util.CommandLineParser.FromString[os.Path] = (s: String) =>
     case path: os.SubPath => os.pwd / path
     case path: os.Path    => path
 
+extension (obj: Ordering.type)
+  def derived[A <: reflect.Enum]: Ordering[A] = Ordering.by(_.ordinal)
+
 def binSearch(from: Int, to: Int)(runMin: (i: Int) => Boolean): Int =
   if from == to then to
   else

@@ -3,6 +3,19 @@ package chunkychains
 import chunkychains.CCEmbedding.*
 import chunkychains.SimpleGraph.Edge
 
+/* clusters are ccw-ordered */
+/*     3 2
+ * L 4     1    top
+ *   5     0
+ *     . .
+ *    0   2
+ * L 1     1 R  intermediate
+ *    2   0
+ *     . .
+ *   0     5
+ * L 1     4    bottom
+ *     2 3
+ */
 class CCEmbedding(
     base: ClusterGraph,
     top: IndexedSeq[Int],
@@ -26,7 +39,14 @@ class CCEmbedding(
     buf
   end embedded
 
-  def apply(v: EmbeddedVertex) = v match
+  def edgestoNextOrdered(clusterId: Int) =
+    edgesToNextCluster(clusterId).sortBy: edge =>
+      val (from, to) = (embedded(edge.from), embedded(edge.to))
+      val (top, bot) =
+        if from.cluster < to.cluster then from -> to else to -> from
+      (top.side, -top.index, bot.side, -bot.index)
+
+  def outbed(v: EmbeddedVertex) = v match
     case EmbeddedVertex(0, _, index) => top(index)
     case EmbeddedVertex(inCluster, _, index)
         if inCluster == numberOfClusters - 1 =>
@@ -36,20 +56,8 @@ class CCEmbedding(
     case EmbeddedVertex(inCluster, LR.Right, index) =>
       intermediate(inCluster - 1).right(index)
 
-  def lowerThan(a: Edge, b: Edge) =
-    val (aTop, aBot) =
-      if cluster(a.from) < cluster(a.to) then embedded(a.from) -> embedded(a.to)
-      else embedded(a.to) -> embedded(a.from)
-    val (bTop, bBot) =
-      if cluster(b.from) < cluster(b.to) then embedded(b.from) -> embedded(b.to)
-      else embedded(b.to) -> embedded(b.from)
-    require(aTop.cluster == bTop.cluster && aBot.cluster == bBot.cluster)
-
-    // todo: continue here...
-  end lowerThan
-
 end CCEmbedding
 
 object CCEmbedding:
-  enum LR { case Left, Right }
+  enum LR derives Ordering { case Left, Right }
   case class EmbeddedVertex(cluster: Int, side: LR, index: Int)
