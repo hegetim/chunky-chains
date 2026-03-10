@@ -44,7 +44,7 @@ case class CCEmbedding(
       val (from, to) = (embedded(edge.from), embedded(edge.to))
       val (top, bot) =
         if from.cluster < to.cluster then from -> to else to -> from
-      (top.side, -top.index, bot.side, -bot.index)
+      (top.side, -top.index, bot.side, bot.index)
 
   def edgesAtVertexOrdered(vtx: Int) =
     val EmbeddedVertex(clusterId, side, i) = embedded(vtx)

@@ -12,21 +12,20 @@ import Math.{sin, cos, tan, atan, sqrt, PI => pi}
 import collection.mutable
 
 class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
-  import config.{gateAngle => alpha, edgeGap => delta, *}, emb.numberOfClusters
+  import config.{gateAngle => alpha, *}, emb.numberOfClusters
 
   private val eps = 1e-8
 
   // todo check if these are still correct for gate nodes
   val radius =
-    val s = sin(alpha / 2)
-    var rmax = -1.0
-    rmax = rmax max (emb.top.size * delta) / (2 * pi - alpha)
+    val s = 2 * sin(alpha / 2)
+    var rmax = (emb.top.size * edgeGap) / (2 * pi - alpha)
+    rmax = rmax max ((emb.sizeOfBottomGroup(clusterId = 0) + 1) * edgeGap) / s
     for cid <- 1 until numberOfClusters - 1 do
-      rmax = rmax max (emb.sizeOfTopGroup(cid) * 2 * delta) / s
-        `max` (emb.sizeOfBottomGroup(cid) * 2 * delta) / s
-        `max` (emb.group(cid, LR.Left).size * delta) / (pi - alpha)
-        `max` (emb.group(cid, LR.Right).size * delta) / (pi - alpha)
-    rmax max (emb.bottom.size * delta) / (2 * pi - alpha)
+      rmax = ((emb.sizeOfBottomGroup(cid) + 1) * edgeGap) / s
+        `max` (emb.group(cid, LR.Left).size * edgeGap) / (pi - alpha)
+        `max` (emb.group(cid, LR.Right).size * edgeGap) / (pi - alpha)
+    rmax max (emb.bottom.size * edgeGap) / (2 * pi - alpha)
   end radius
 
   private val halfNodeGapAngle = nodeGap / (2 * radius)
