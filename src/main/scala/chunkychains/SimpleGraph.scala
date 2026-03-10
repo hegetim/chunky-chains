@@ -31,6 +31,7 @@ object SimpleGraph:
     def degree = neighbors.size
   case class Edge(from: Int, to: Int):
     override def toString() = s"$from->$to"
+    def undirected = if from < to then this else Edge(to, from)
   case class WeightedEdge(from: Int, to: Int, weight: Double):
     def unweighted = Edge(from, to)
 

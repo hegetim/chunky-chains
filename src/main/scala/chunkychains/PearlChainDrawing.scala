@@ -8,7 +8,7 @@ import Vec2D.fromPolar
 import scalatags.DataConverters.*, scalatags.Text.all.*,
   scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
 
-import Math.{sin, tan, atan, PI => pi}
+import Math.{sin, cos, tan, atan, sqrt, PI => pi}
 import collection.mutable
 
 class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
@@ -16,6 +16,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
 
   private val eps = 1e-8
 
+  // todo check if these are still correct for gate nodes
   val radius =
     val s = sin(alpha / 2)
     var rmax = -1.0
@@ -30,10 +31,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
 
   private val halfNodeGapAngle = nodeGap / (2 * radius)
 
-  println(s"[DEBUG] half node gap angle is $halfNodeGapAngle")
-
-  def nodeArc(fromPhi: Double, toPhi: Double, center: Vec2D) =
-    println(s"[DEBUG] from φ=$fromPhi to φ=$toPhi center=$center")
+  private def nodeArc(fromPhi: Double, toPhi: Double, center: Vec2D) =
     def from = fromPolar(radius, fromPhi + halfNodeGapAngle).flipY
     def to = fromPolar(radius, toPhi - halfNodeGapAngle).flipY
     def la = if (toPhi + 2 * pi - fromPhi) % (2 * pi) >= pi then "1" else "0"
@@ -45,35 +43,13 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     )
   end nodeArc
 
-  private def mkNodeArcs(cid: Int, side: LR, isTerminal: Boolean) =
-    val cy = (2 * radius + clusterGap) * cid + radius
-    val k = emb.group(cid, side).map(emb(_).neighbors.size).sum
-    val l = if isTerminal then 2 * pi - alpha else pi - alpha
-    var phi = side match
-      case LR.Left  => (pi + alpha) / 2
-      case LR.Right => 2 * pi - (pi - alpha) / 2
-    for Vertex(_, nbrs) <- emb.group(cid, side).map(emb(_)) yield
-      val start = phi
-      phi = (phi + nbrs.size.toDouble / k * l) % (2 * pi)
-      nodeArc(start, phi, Vec2D(0, cy))
-  end mkNodeArcs
-
-  def allNodeArcs =
-    mkNodeArcs(cid = 0, side = LR.Right, isTerminal = true)
-    ++ (1 to emb.numberOfClusters - 2).flatMap: cid =>
-      mkNodeArcs(cid, side = LR.Left, isTerminal = false)
-        ++ mkNodeArcs(cid, side = LR.Right, isTerminal = false)
-    ++ mkNodeArcs(cid = numberOfClusters - 1, side = LR.Left, isTerminal = true)
-
-  // EDGE ARC STUFF BELOW
-
   private def edgeArc(fromPhi: Double, toPhi: Double) =
     val from = fromPolar(radius, fromPhi).flipY
     val to = fromPolar(radius, toPhi).flipY
     val dp = toPhi - fromPhi
     if dp.abs - eps < pi && dp.abs + eps > pi then s"l ${to - from}"
     else
-      val r1 = radius * tan((toPhi + 2 * pi - fromPhi) % (2 * pi))
+      val r1 = radius * tan((dp + 2 * pi) % (2 * pi) / 2)
       val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
       s"a $r1,$r1 0,0,$cw ${to - from}"
   end edgeArc
@@ -103,55 +79,79 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     )
   end interClusterEdge
 
-  // [REFACTOR] join with mkNodeArcs?
-  private def mkFragments(
-      updateEdgeArc: Edge => (PartialEdge => PartialEdge) => Unit,
-      addNodeArc: NodeArc => Unit
-  )(cid: Int, side: LR, isTerminal: Boolean) =
-    val cy = (2 * radius + clusterGap) * cid + radius
-    val k = emb.group(cid, side).map(emb(_).neighbors.size).sum
-    val l = if isTerminal then 2 * pi - alpha else pi - alpha
-    var phi = side match
-      case LR.Left  => (pi + alpha) / 2
-      case LR.Right => 2 * pi - (pi - alpha) / 2
-    for Vertex(u, nbrs) <- emb.group(cid, side).map(emb(_)) yield
-      val start = phi
-      // todo make edge arcs...
-      phi = (start + nbrs.size.toDouble / k * l) % (2 * pi)
-      addNodeArc(NodeArc(start, phi, Vec2D(0, cy)))
-      ???
+  def mkFragments =
+    import PartialEdgeType.*
+
+    val nodeArcs = mutable.ArrayBuffer.empty[NodeArc]
+    val edgeArcs = mutable.HashMap.empty[Edge, PartialEdge]
+
+    def handleGroup(cid: Int, side: LR, isTerminal: Boolean) =
+      val center = Vec2D(0, (2 * radius + clusterGap) * cid + radius)
+      val groupSize = emb.group(cid, side).map(emb(_).neighbors.size).sum
+      val groupSpan = if isTerminal then 2 * pi - alpha else pi - alpha
+      val edgeSpan = groupSpan / groupSize
+      var phi = side match
+        case LR.Left  => (pi + alpha) / 2
+        case LR.Right => 2 * pi - (pi - alpha) / 2
+      for Vertex(u, nbrs) <- emb.group(cid, side).map(emb(_)) do
+        val start = phi
+        println:
+          s"handling vertex $u with edges ${emb.edgesAtVertexOrdered(u).mkString(", ")}"
+        phi = (phi + edgeSpan / 2) % (2 * pi)
+        for edge <- emb.edgesAtVertexOrdered(u) do
+          edgeArcs.updateWith(edge.undirected): maybePartialEdge =>
+            maybePartialEdge match
+              case None => Some(PartialEdge(center, HasStart(phi)))
+              case Some(PartialEdge(t, HasStart(fromPhi))) =>
+                Some(PartialEdge(t, Intra(fromPhi, phi)))
+              case Some(PartialEdge(t, HasMid(fromPhi, midPhi))) =>
+                Some(PartialEdge(t, Inter(fromPhi, midPhi, phi)))
+              case Some(PartialEdge(t, _: Intra | _: Inter)) =>
+                sys.error(s"$maybePartialEdge is already complete")
+          phi = (phi + edgeSpan) % (2 * pi)
+        end for
+
+        phi = (start + nbrs.size.toDouble / groupSize * groupSpan) % (2 * pi)
+        nodeArcs += NodeArc(start, phi, center)
+      end for
+    end handleGroup
+
+    val gateHeight = radius * cos(alpha / 2)
+    val gateWidth = 2 * sqrt(radius * radius - gateHeight * gateHeight)
+
+    def handleGate(cid: Int) =
+      val edges = emb.edgesToNextOrdered(cid)
+      val k = edges.size + 1
+      val edgeDist = gateWidth / k
+      for (edge, j) <- edges.zipWithIndex do
+        val phi = 1.5 * pi + atan((j + 1 - k / 2.0) * edgeDist / gateHeight)
+        edgeArcs.updateWith(edge.undirected): maybePartialEdge =>
+          maybePartialEdge match
+            case Some(PartialEdge(top, HasStart(fromPhi))) =>
+              Some(PartialEdge(top, HasMid(fromPhi, phi)))
+            case _ =>
+              sys.error:
+                s"inter cluster edge $edge should be mid (but was $maybePartialEdge)"
+      end for
+    end handleGate
+
+    handleGroup(cid = 0, side = LR.Right, isTerminal = true)
+    handleGate(cid = 0)
+    for cid <- 1 to numberOfClusters - 2 do
+      handleGroup(cid, side = LR.Right, isTerminal = false)
+      handleGroup(cid, side = LR.Left, isTerminal = false)
+      handleGate(cid)
+    handleGroup(cid = numberOfClusters - 1, side = LR.Left, isTerminal = true)
+
+    edgeArcs.values.toSeq.map:
+      case PartialEdge(center, Intra(fromPhi, toPhi)) =>
+        intraClusterEdge(fromPhi, toPhi, center)
+      case PartialEdge(top, Inter(fromPhi, midPhi, toPhi)) =>
+        interClusterEdge(fromPhi, midPhi, toPhi, top)
+      case err => sys.error(s"incomplete edge: $err")
+    ++ nodeArcs.map:
+      case NodeArc(fromPhi, toPhi, center) => nodeArc(fromPhi, toPhi, center)
   end mkFragments
-
-  def allEdgeArcs =
-    val buf = mutable.HashMap.empty[Edge, PartialEdge]
-
-    for cid <- 0 until numberOfClusters do
-
-      ???
-
-  // cid: Int,
-  // val c = Vec2D(0, (2 * radius + clusterGap) * cid + radius)
-
-  def phiAtTopCluster(j: Int) =
-    (((j + 0.5) / emb.top.size) * (2 * pi - alpha) + (pi - alpha) / 2 + pi + alpha) % (2 * pi)
-  def phiAtBottomCluster(j: Int) =
-    (((j + 0.5) / emb.bottom.size) * (2 * pi - alpha) + (pi - alpha) / 2 + alpha) % (2 * pi)
-
-  def phiAtLeft(cid: Int, j: Int) =
-    val k = emb.group(cid, LR.Left).size
-    (((j + 0.5) / k) * (pi - alpha) + (pi - alpha) / 2 + alpha) % (2 * pi)
-  def phiAtRight(cid: Int, j: Int) =
-    val k = emb.group(cid, LR.Right).size
-    (((j + 0.5) / k) * (pi - alpha) + (pi - alpha) / 2 + pi + alpha) % (2 * pi)
-
-  private val gateHeight = radius * sin((pi - alpha) / 2)
-
-  def phiAtTopOf(cid: Int, j: Int) =
-    val k = emb.edgesToNextCluster(cid - 1).size
-    (0.5 * pi) + atan((delta * (j + 0.5 - k / 2.0)) / gateHeight)
-  def phiAtBottomOf(cid: Int, j: Int) =
-    val k = emb.edgesToNextCluster(cid).size
-    (1.5 * pi) + atan((delta * (j + 0.5 - k / 2.0)) / gateHeight)
 end PearlChainDrawing
 
 object PearlChainDrawing:
@@ -182,7 +182,4 @@ object PearlChainDrawing:
       edgeStrokeWidth: Double,
       edgeStroke: String
   )
-
-  // def apply(cfg: NamedTuple.From[Config]) =
-  //   new PearlChainDrawing(Config.apply.tupled(cfg.toTuple))(_)
 end PearlChainDrawing

@@ -37,10 +37,10 @@ object PearlChainSamples:
       nodeStrokeWidth = 8,
       nodeStroke = "#ff7f00",
       edgeStrokeWidth = 2,
-      edgeStroke = "#000000"
+      edgeStroke = "#ffffff"
     )
     val drawer = PearlChainDrawing(cfg)(emb)
-    svg(viewBox := "-100 -20 200 600", drawer.allNodeArcs)
+    svg(viewBox := "-100 -20 200 600", drawer.mkFragments)
   end draw
 
   @main def drawPearlChainSamples =
