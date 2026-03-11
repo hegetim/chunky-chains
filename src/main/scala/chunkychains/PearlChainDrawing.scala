@@ -42,7 +42,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     )
   end nodeArc
 
-  private def edgeArc(fromPhi: Double, toPhi: Double) =
+  private def chord(fromPhi: Double, toPhi: Double) =
     val from = fromPolar(radius, fromPhi).flipY
     val to = fromPolar(radius, toPhi).flipY
     val dp = toPhi - fromPhi
@@ -51,7 +51,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
       val r1 = radius * tan((dp + 2 * pi) % (2 * pi) / 2)
       val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
       s"a $r1,$r1 0,0,$cw ${to - from}"
-  end edgeArc
+  end chord
 
   def intraClusterEdge(fromPhi: Double, toPhi: Double, center: Vec2D) =
     val from = fromPolar(radius, fromPhi).flipY
@@ -59,7 +59,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
       stroke := edgeStroke,
       strokeWidth := edgeStrokeWidth,
       fill := "none",
-      d := s"M ${from + center} ${edgeArc(fromPhi, toPhi)}"
+      d := s"M ${from + center} ${chord(fromPhi, toPhi)}"
     )
 
   def interClusterEdge(
@@ -74,7 +74,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
       stroke := edgeStroke,
       strokeWidth := edgeStrokeWidth,
       fill := "none",
-      d := s"M ${from + top} ${edgeArc(fromPhi, midPhi)} v $dy ${edgeArc(2 * pi - midPhi, toPhi)}"
+      d := s"M ${from + top} ${chord(fromPhi, midPhi)} v $dy ${chord(2 * pi - midPhi, toPhi)}"
     )
   end interClusterEdge
 
