@@ -19,6 +19,7 @@ case class Vec2D(x: Double, y: Double) derives CanEqual:
   def cosTo(o: Vec2D) = (this * o) / (length * o.length)
 
   def flipY = Vec2D(x, -y)
+  def unit = this * (1 / length)
 
   def show = s"($x, $y)"
   override def toString() = s"$x,$y"

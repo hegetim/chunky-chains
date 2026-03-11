@@ -42,25 +42,35 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     )
   end nodeArc
 
-  private def chord(fromPhi: Double, toPhi: Double) =
+  def intraClusterEdge(fromPhi: Double, toPhi: Double, center: Vec2D) =
     val from = fromPolar(radius, fromPhi).flipY
     val to = fromPolar(radius, toPhi).flipY
     val dp = toPhi - fromPhi
-    if dp.abs - eps < pi && dp.abs + eps > pi then s"l ${to - from}"
-    else
-      val r1 = radius * tan((dp + 2 * pi) % (2 * pi) / 2)
-      val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
-      s"a $r1,$r1 0,0,$cw ${to - from}"
-  end chord
-
-  def intraClusterEdge(fromPhi: Double, toPhi: Double, center: Vec2D) =
-    val from = fromPolar(radius, fromPhi).flipY
+    val chord =
+      if dp.abs - eps < pi && dp.abs + eps > pi then s"l ${to - from}"
+      else
+        val r1 = radius * tan((dp + 2 * pi) % (2 * pi) / 2)
+        val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
+        s"a $r1,$r1 0,0,$cw ${to - from}"
     path(
       stroke := edgeStroke,
       strokeWidth := edgeStrokeWidth,
       fill := "none",
-      d := s"M ${from + center} ${chord(fromPhi, toPhi)}"
+      d := s"M ${from + center} $chord"
     )
+  end intraClusterEdge
+
+  private def pseudoChord(fromPhi: Double, toPhi: Double, outgoing: Boolean) =
+    val from = fromPolar(radius, fromPhi).flipY
+    val to = fromPolar(radius, toPhi).flipY
+    val psi =
+      (toPhi - fromPhi + 2 * pi) % (2 * pi) min (fromPhi - toPhi + 2 * pi) % (2 * pi)
+    val r1 = radius * tan(psi / 2)
+    val l = 4 * r1 / 3 * tan((pi - psi) / 4)
+    if outgoing then
+      s"c ${-from.unit * l} ${to - from - Vec2D(0, l)} ${to - from}"
+    else s"c ${Vec2D(0, l)} ${to - from - (to.unit * l)} ${to - from}"
+  end pseudoChord
 
   def interClusterEdge(
       fromPhi: Double,
@@ -70,11 +80,13 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
   ) =
     val from = fromPolar(radius, fromPhi).flipY
     val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, midPhi).y.abs
+    val pt1 = pseudoChord(fromPhi, midPhi, outgoing = true)
+    val pt2 = pseudoChord(2 * pi - midPhi, toPhi, outgoing = false)
     path(
       stroke := edgeStroke,
       strokeWidth := edgeStrokeWidth,
       fill := "none",
-      d := s"M ${from + top} ${chord(fromPhi, midPhi)} v $dy ${chord(2 * pi - midPhi, toPhi)}"
+      d := s"M ${from + top} $pt1 v $dy $pt2"
     )
   end interClusterEdge
 
@@ -94,8 +106,6 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
         case LR.Right => 2 * pi - (pi - alpha) / 2
       for Vertex(u, nbrs) <- emb.group(cid, side).map(emb(_)) do
         val start = phi
-        println:
-          s"handling vertex $u with edges ${emb.edgesAtVertexOrdered(u).mkString(", ")}"
         phi = (phi + edgeSpan / 2) % (2 * pi)
         for edge <- emb.edgesAtVertexOrdered(u) do
           edgeArcs.updateWith(edge.undirected): maybePartialEdge =>
