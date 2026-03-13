@@ -60,7 +60,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     )
   end intraClusterEdge
 
-  private def pseudoChord(fromPhi: Double, toPhi: Double, outgoing: Boolean) =
+  private def pseudoArc(fromPhi: Double, toPhi: Double, outgoing: Boolean) =
     val from = fromPolar(radius, fromPhi).flipY
     val to = fromPolar(radius, toPhi).flipY
     val psi =
@@ -70,7 +70,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     if outgoing then
       s"c ${-from.unit * l} ${to - from - Vec2D(0, l)} ${to - from}"
     else s"c ${Vec2D(0, l)} ${to - from - (to.unit * l)} ${to - from}"
-  end pseudoChord
+  end pseudoArc
 
   def interClusterEdge(
       fromPhi: Double,
@@ -80,8 +80,8 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
   ) =
     val from = fromPolar(radius, fromPhi).flipY
     val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, midPhi).y.abs
-    val pt1 = pseudoChord(fromPhi, midPhi, outgoing = true)
-    val pt2 = pseudoChord(2 * pi - midPhi, toPhi, outgoing = false)
+    val pt1 = pseudoArc(fromPhi, midPhi, outgoing = true)
+    val pt2 = pseudoArc(2 * pi - midPhi, toPhi, outgoing = false)
     path(
       stroke := edgeStroke,
       strokeWidth := edgeStrokeWidth,
@@ -161,6 +161,19 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     ++ nodeArcs.map:
       case NodeArc(fromPhi, toPhi, center) => nodeArc(fromPhi, toPhi, center)
   end mkFragments
+
+  val labelCandidates =
+    val k = Math.ceil(2 * radius / (1.2 * labelFontSize) - 0.5)
+    // todo finish this
+
+  def viewBox =
+    val margin = 0.1 * radius
+    val left = -radius - margin // todo handle labels :(
+    val top = -margin
+    val width = 2 * (radius + margin) // todo handle labels :(
+    val height =
+      2 * (margin + radius) + (numberOfClusters - 1) * (2 * radius + clusterGap)
+    s"$left $top $width $height"
 end PearlChainDrawing
 
 object PearlChainDrawing:
@@ -189,6 +202,35 @@ object PearlChainDrawing:
       nodeStrokeWidth: Double,
       nodeStroke: String,
       edgeStrokeWidth: Double,
-      edgeStroke: String
+      edgeStroke: String,
+      labelFontSize: Double,
+      lineHeight: Double,
+      baselineRatio: Double,
+      letterAspectRatio: Double,
+      labelStroke: String,
+      showLeaders: Boolean
   )
+
+  object withDefaults:
+    private val cfg = PearlChainDrawing.Config(
+      gateAngle = Math.PI / 3,
+      edgeGap = 10,
+      nodeGap = 4,
+      clusterGap = 20,
+      nodeStrokeWidth = 4,
+      nodeStroke = "#ff7f00",
+      edgeStrokeWidth = 1,
+      edgeStroke = "#ffffff",
+      labelFontSize = 10,
+      labelStroke = "#ffffff",
+      lineHeight = 1.2,
+      baselineRatio = 0.15,
+      letterAspectRatio = 0.61,
+      showLeaders = false
+    )
+
+    def apply(emb: CCEmbedding): PearlChainDrawing = PearlChainDrawing(cfg)(emb)
+    def apply(f: Config => Config)(emb: CCEmbedding): PearlChainDrawing =
+      PearlChainDrawing(f(cfg))(emb)
+  end withDefaults
 end PearlChainDrawing

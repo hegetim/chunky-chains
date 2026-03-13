@@ -71,20 +71,9 @@ object PearlChainSamples:
   )
 
   def draw(emb: CCEmbedding) =
-    val cfg = PearlChainDrawing.Config(
-      gateAngle = Math.PI / 3,
-      edgeGap = 10,
-      nodeGap = 4,
-      clusterGap = 20,
-      nodeStrokeWidth = 4,
-      nodeStroke = "#ff7f00",
-      edgeStrokeWidth = 1,
-      edgeStroke = "#ffffff"
-    )
-    val drawer = PearlChainDrawing(cfg)(emb)
-    val r = drawer.radius
+    val drawer = PearlChainDrawing.withDefaults(emb)
     svg(
-      viewBox := s"-${r * 1.2} -${r * 0.2} ${r * 2.4} ${r * 0.4 + (2 * r + cfg.clusterGap) * emb.numberOfClusters}",
+      viewBox := drawer.viewBox,
       drawer.mkFragments
     )
   end draw
