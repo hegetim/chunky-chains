@@ -5,10 +5,10 @@ import SimpleGraph.{Edge, Vertex}
 import CCEmbedding.{LR, EmbeddedVertex}
 import Vec2D.fromPolar
 
-import scalatags.DataConverters.*, scalatags.Text.implicits.*,
-  scalatags.Text.TypedTag, scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
+import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
+  scalatags.Text.svgAttrs.*
 
-import Math.{sin, cos, tan, atan, sqrt, PI => pi}
+import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
 
 class PearlChainDrawing(config: PearlChainDrawing.Config)(
@@ -29,6 +29,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
         `max` ((emb.group(cid, LR.Right).size + 1) * edgeGap) / (pi - alpha)
     rmax max (emb.bottom.size * edgeGap) / (2 * pi - alpha)
   end radius
+  private val r2 = radius * radius
 
   private val halfNodeGapAngle = nodeGap / (2 * radius)
 
@@ -36,11 +37,15 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
     def from = fromPolar(radius, fromPhi + halfNodeGapAngle).flipY
     def to = fromPolar(radius, toPhi - halfNodeGapAngle).flipY
     def la = if (toPhi + 2 * pi - fromPhi) % (2 * pi) >= pi then "1" else "0"
-    path(
-      stroke := nodeStroke,
-      strokeWidth := nodeStrokeWidth,
-      fill := "none",
-      d := s"M ${from + center} A $radius,$radius 0,$la,0 ${to + center}"
+    SvgFrag(
+      frag = path(
+        stroke := nodeStroke,
+        strokeWidth := nodeStrokeWidth,
+        fill := "none",
+        d := s"M ${from + center} A $radius,$radius 0,$la,0 ${to + center}"
+      ),
+      bbCenter = center,
+      bbSpan = Vec2D(radius, radius)
     )
   end nodeArc
 
@@ -54,11 +59,15 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
         val r1 = radius * tan((dp + 2 * pi) % (2 * pi) / 2)
         val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
         s"a $r1,$r1 0,0,$cw ${to - from}"
-    path(
-      stroke := edgeStroke,
-      strokeWidth := edgeStrokeWidth,
-      fill := "none",
-      d := s"M ${from + center} $chord"
+    SvgFrag(
+      frag = path(
+        stroke := edgeStroke,
+        strokeWidth := edgeStrokeWidth,
+        fill := "none",
+        d := s"M ${from + center} $chord"
+      ),
+      bbCenter = center,
+      bbSpan = Vec2D(radius, radius)
     )
   end intraClusterEdge
 
@@ -84,35 +93,51 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
     val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, midPhi).y.abs
     val pt1 = pseudoArc(fromPhi, midPhi, outgoing = true)
     val pt2 = pseudoArc(2 * pi - midPhi, toPhi, outgoing = false)
-    path(
-      stroke := edgeStroke,
-      strokeWidth := edgeStrokeWidth,
-      fill := "none",
-      d := s"M ${from + top} $pt1 v $dy $pt2"
+    SvgFrag(
+      frag = path(
+        stroke := edgeStroke,
+        strokeWidth := edgeStrokeWidth,
+        fill := "none",
+        d := s"M ${from + top} $pt1 v $dy $pt2"
+      ),
+      bbCenter = top + Vec2D(0, radius + 0.5 * dy),
+      bbSpan = Vec2D(radius, 2 * radius)
     )
   end interClusterEdge
 
-  def labels(targets: Seq[LabelTarget]) =
-    val res = mutable.ArrayBuffer.empty[TypedTag[String]]
-    val r2 = radius * radius
-    for ((c, side), g_) <- targets.groupBy(t => (t.center, t.side)) do
-      val disp = Vec2D(labelDisplacement * (side.ordinal * 2 - 1), 0)
-      val anch = side match { case LR.Left => "end"; case LR.Right => "start" }
-      val (g, ys_) =
-        g_.map(t => t -> fromPolar(radius, t.phi).flipY.y).sortBy(_._2).unzip
-      val ys =
-        MatchLabels.leastSquares(labelCandidates, ys_).map(labelCandidates(_))
-      for (LabelTarget(_, s, _, tpe), yy) <- g zip ys do
-        val pos = c + (side match
-          case LR.Left  => Vec2D(-sqrt(r2 - yy * yy) - labelDisplacement, yy)
-          case LR.Right => Vec2D(sqrt(r2 - yy * yy) + labelDisplacement, yy))
-        res += text(
-          x := pos.x,
-          y := pos.y,
-          textAnchor := anch,
-          fontSize := labelFontSize,
-          fill := labelStroke,
-          s
+  private val baselineOffset = labelFontSize * (baselineRatio - 0.5)
+  def labels(allTargets: Seq[LabelTarget]) =
+    def placeLabel(side: LR, y: Double) =
+      val yy = y + labelFontSize / 2 * -signum(y)
+      val xx = sqrt(r2 - yy * yy) + labelDisplacement
+      side match
+        case LR.Left  => Vec2D(-xx, y - baselineOffset)
+        case LR.Right => Vec2D(xx, y - baselineOffset)
+
+    val res = mutable.ArrayBuffer.empty[SvgFrag]
+    for ((c, side), targets) <- allTargets.groupBy(t => (t.center, t.side)) do
+      val (groupSorted, yTargets) = targets
+        .map(t => t -> fromPolar(radius, t.phi).flipY.y * labelExcentricity)
+        .sortBy(_._2)
+        .unzip
+      val ys = MatchLabels
+        .leastSquares(labelCandidates, yTargets)
+        .map(labelCandidates(_))
+      for (LabelTarget(_, s, _, tpe), yy) <- groupSorted zip ys do
+        val pos = c + placeLabel(side, yy)
+        res += SvgFrag(
+          frag = text(
+            x := pos.x,
+            y := pos.y,
+            textAnchor := (side match
+              case LR.Left  => "end"
+              case LR.Right => "start"),
+            fontSize := labelFontSize,
+            fill := labelStroke,
+            s
+          ),
+          bbCenter = pos,
+          bbSpan = Vec2D(s.length * letterAspectRatio, 1) * labelFontSize
         )
       end for
     end for
@@ -160,7 +185,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
     end handleGroup
 
     val gateHeight = radius * cos(alpha / 2)
-    val gateWidth = 2 * sqrt(radius * radius - gateHeight * gateHeight)
+    val gateWidth = 2 * sqrt(r2 - gateHeight * gateHeight)
 
     def handleGate(cid: Int) =
       val edges = emb.edgesToNextOrdered(cid)
@@ -207,14 +232,14 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
       y += d
     res.sortInPlace().toIndexedSeq
 
-  def viewBox =
-    val margin = 0.1 * radius
-    val left = -radius - margin // todo handle labels :(
-    val top = -margin
-    val width = 2 * (radius + margin) // todo handle labels :(
-    val height =
-      2 * (margin + radius) + (numberOfClusters - 1) * (2 * radius + clusterGap)
-    s"$left $top $width $height"
+  // def viewBox =
+  //   val margin = 0.1 * radius
+  //   val left = -radius - margin // todo handle labels :(
+  //   val top = -margin
+  //   val width = 2 * (radius + margin) // todo handle labels :(
+  //   val height =
+  //     2 * (margin + radius) + (numberOfClusters - 1) * (2 * radius + clusterGap)
+  //   s"$left $top $width $height"
 end PearlChainDrawing
 
 object PearlChainDrawing:
@@ -260,7 +285,7 @@ object PearlChainDrawing:
       letterAspectRatio: Double,
       labelStroke: String,
       labelDisplacement: Double,
-      showLeaders: Boolean
+      labelExcentricity: Double
   )
 
   object withDefaults:
@@ -278,8 +303,8 @@ object PearlChainDrawing:
       lineHeight = 1.2,
       baselineRatio = 0.15,
       letterAspectRatio = 0.61,
-      labelDisplacement = 10,
-      showLeaders = false
+      labelDisplacement = 3,
+      labelExcentricity = 1.05
     )
 
     def apply(

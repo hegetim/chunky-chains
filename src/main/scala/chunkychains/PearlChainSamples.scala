@@ -101,11 +101,7 @@ object PearlChainSamples:
 
   def draw(emb: CCEmbedding, labels: IndexedSeq[String]) =
     val drawer = PearlChainDrawing.withDefaults(emb, labels)
-    svg(
-      attr("xmlns") := "http://www.w3.org/2000/svg",
-      viewBox := drawer.viewBox,
-      drawer.mkFragments
-    )
+    SvgUtils.mkSvg(drawer.mkFragments, Vec2D(10, 10))
   end draw
 
   @main def drawPearlChainSamples =
