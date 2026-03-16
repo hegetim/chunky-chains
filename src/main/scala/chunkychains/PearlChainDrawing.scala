@@ -1,17 +1,20 @@
 package chunkychains
 
-import PearlChainDrawing.*
+import PearlChainDrawing.{LabelType => LT, *}
 import SimpleGraph.{Edge, Vertex}
 import CCEmbedding.{LR, EmbeddedVertex}
 import Vec2D.fromPolar
 
-import scalatags.DataConverters.*, scalatags.Text.all.*,
-  scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
+import scalatags.DataConverters.*, scalatags.Text.implicits.*,
+  scalatags.Text.TypedTag, scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
 
 import Math.{sin, cos, tan, atan, sqrt, PI => pi}
 import collection.mutable
 
-class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
+class PearlChainDrawing(config: PearlChainDrawing.Config)(
+    emb: CCEmbedding,
+    vertexLabels: IndexedSeq[String]
+):
   import config.{gateAngle => alpha, *}, emb.numberOfClusters
 
   private val eps = 1e-8
@@ -90,11 +93,39 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
     )
   end interClusterEdge
 
+  def labels(targets: Seq[LabelTarget]) =
+    val res = mutable.ArrayBuffer.empty[TypedTag[String]]
+    val r2 = radius * radius
+    for ((c, side), g_) <- targets.groupBy(t => (t.center, t.side)) do
+      val disp = Vec2D(labelDisplacement * (side.ordinal * 2 - 1), 0)
+      val anch = side match { case LR.Left => "end"; case LR.Right => "start" }
+      val (g, ys_) =
+        g_.map(t => t -> fromPolar(radius, t.phi).flipY.y).sortBy(_._2).unzip
+      val ys =
+        MatchLabels.leastSquares(labelCandidates, ys_).map(labelCandidates(_))
+      for (LabelTarget(_, s, _, tpe), yy) <- g zip ys do
+        val pos = c + (side match
+          case LR.Left  => Vec2D(-sqrt(r2 - yy * yy) - labelDisplacement, yy)
+          case LR.Right => Vec2D(sqrt(r2 - yy * yy) + labelDisplacement, yy))
+        res += text(
+          x := pos.x,
+          y := pos.y,
+          textAnchor := anch,
+          fontSize := labelFontSize,
+          fill := labelStroke,
+          s
+        )
+      end for
+    end for
+    res
+  end labels
+
   def mkFragments =
     import PartialEdgeType.*
 
     val nodeArcs = mutable.ArrayBuffer.empty[NodeArc]
     val edgeArcs = mutable.HashMap.empty[Edge, PartialEdge]
+    val labelTargets = mutable.ArrayBuffer.empty[LabelTarget]
 
     def handleGroup(cid: Int, side: LR, isTerminal: Boolean) =
       val center = Vec2D(0, (2 * radius + clusterGap) * cid + radius)
@@ -119,6 +150,9 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
                 sys.error(s"$maybePartialEdge is already complete")
           phi = (phi + edgeSpan) % (2 * pi)
         end for
+
+        phi = (start + nbrs.size / (2.0 * groupSize) * groupSpan) % (2 * pi)
+        labelTargets += LabelTarget(phi, vertexLabels(u), center, LT.Vertex)
 
         phi = (start + nbrs.size.toDouble / groupSize * groupSpan) % (2 * pi)
         nodeArcs += NodeArc(start, phi, center)
@@ -160,11 +194,18 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(emb: CCEmbedding):
       case err => sys.error(s"incomplete edge: $err")
     ++ nodeArcs.map:
       case NodeArc(fromPhi, toPhi, center) => nodeArc(fromPhi, toPhi, center)
+    ++ labels(labelTargets.toSeq)
   end mkFragments
 
   val labelCandidates =
-    val k = Math.ceil(2 * radius / (1.2 * labelFontSize) - 0.5)
-    // todo finish this
+    val d = lineHeight * labelFontSize
+    val res = mutable.ArrayBuffer(0.0)
+    var y = d
+    while y < radius do
+      res += y
+      res += -y
+      y += d
+    res.sortInPlace().toIndexedSeq
 
   def viewBox =
     val margin = 0.1 * radius
@@ -194,6 +235,16 @@ object PearlChainDrawing:
       center: Vec2D
   )
 
+  private[PearlChainDrawing] case class LabelTarget(
+      phi: Double,
+      text: String,
+      center: Vec2D,
+      tpe: LabelType
+  ):
+    val side = if phi >= pi / 2 && phi <= 3 * pi / 2 then LR.Left else LR.Right
+
+  private[PearlChainDrawing] enum LabelType { case Vertex, LongEdge }
+
   case class Config(
       gateAngle: Double,
       edgeGap: Double,
@@ -208,6 +259,7 @@ object PearlChainDrawing:
       baselineRatio: Double,
       letterAspectRatio: Double,
       labelStroke: String,
+      labelDisplacement: Double,
       showLeaders: Boolean
   )
 
@@ -220,17 +272,23 @@ object PearlChainDrawing:
       nodeStrokeWidth = 4,
       nodeStroke = "#ff7f00",
       edgeStrokeWidth = 1,
-      edgeStroke = "#ffffff",
-      labelFontSize = 10,
-      labelStroke = "#ffffff",
+      edgeStroke = "#cccccc",
+      labelFontSize = 11,
+      labelStroke = "#cccccc",
       lineHeight = 1.2,
       baselineRatio = 0.15,
       letterAspectRatio = 0.61,
+      labelDisplacement = 10,
       showLeaders = false
     )
 
-    def apply(emb: CCEmbedding): PearlChainDrawing = PearlChainDrawing(cfg)(emb)
-    def apply(f: Config => Config)(emb: CCEmbedding): PearlChainDrawing =
-      PearlChainDrawing(f(cfg))(emb)
+    def apply(
+        emb: CCEmbedding,
+        vertexLabels: IndexedSeq[String]
+    ): PearlChainDrawing = PearlChainDrawing(cfg)(emb, vertexLabels)
+    def apply(
+        f: Config => Config
+    )(emb: CCEmbedding, vertexLabels: IndexedSeq[String]): PearlChainDrawing =
+      PearlChainDrawing(f(cfg))(emb, vertexLabels)
   end withDefaults
 end PearlChainDrawing

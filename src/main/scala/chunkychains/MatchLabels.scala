@@ -20,9 +20,4 @@ object MatchLabels:
 
     res.toIndexedSeq
   end leastSquares
-
-  @main def testMatchLabels() =
-    val targets = List(1.0, 2.0, 3.0, 4.0)
-    val candidates = Vector(0.5, 0.8, 1.5, 2.1, 2.2, 2.3, 3.0, 3.2, 5.0, 5.4)
-    MatchLabels.leastSquares(candidates, targets)
 end MatchLabels

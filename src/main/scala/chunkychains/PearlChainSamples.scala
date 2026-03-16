@@ -1,10 +1,13 @@
 package chunkychains
 
 import SimpleGraph.Vertex
-import scalatags.DataConverters.*, scalatags.Text.all.*,
-  scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
+import scalatags.Text.implicits.*, scalatags.Text.svgTags.{attr => _, *},
+  scalatags.Text.svgAttrs.*
 
 object PearlChainSamples:
+  def enumerateLabels(emb: CCEmbedding) =
+    (0 until emb.numberOfVertices).map(_.toString)
+
   val simpleCycle = CCEmbedding(
     ClusterGraph(
       base = SimpleGraph(
@@ -70,15 +73,48 @@ object PearlChainSamples:
     )
   )
 
-  def draw(emb: CCEmbedding) =
-    val drawer = PearlChainDrawing.withDefaults(emb)
+  val aconetLabels = IndexedSeq(
+    "Eisenstadt",
+    "St. Polten",
+    "Graz2",
+    "Leoben",
+    "Vienna2",
+    "GEANT",
+    "Krems",
+    "Vienna1",
+    "Level3",
+    "VIX",
+    "None",
+    "SANET",
+    "CESNET",
+    "Klagenfurt2",
+    "Graz1",
+    "Linz1",
+    "Linz2",
+    "Salzburg1",
+    "Salzburg2",
+    "Innsbruck1",
+    "Innsbruck2",
+    "Dornbirn",
+    "Klagenfurt1"
+  )
+
+  def draw(emb: CCEmbedding, labels: IndexedSeq[String]) =
+    val drawer = PearlChainDrawing.withDefaults(emb, labels)
     svg(
+      attr("xmlns") := "http://www.w3.org/2000/svg",
       viewBox := drawer.viewBox,
       drawer.mkFragments
     )
   end draw
 
   @main def drawPearlChainSamples =
-    os.write.over(os.pwd / "pearl-chain_cycle.svg", draw(simpleCycle).toString)
-    os.write.over(os.pwd / "pearl-chain_aconet.svg", draw(aconet).toString)
+    os.write.over(
+      os.pwd / "pearl-chain_cycle.svg",
+      draw(simpleCycle, enumerateLabels(simpleCycle)).toString
+    )
+    os.write.over(
+      os.pwd / "pearl-chain_aconet.svg",
+      draw(aconet, aconetLabels).toString
+    )
 end PearlChainSamples
