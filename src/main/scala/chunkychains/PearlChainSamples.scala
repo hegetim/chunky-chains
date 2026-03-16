@@ -28,7 +28,8 @@ object PearlChainSamples:
     bottom = IndexedSeq(4),
     intermediate = IndexedSeq(
       (left = IndexedSeq(2, 3), right = IndexedSeq(5, 6, 7))
-    )
+    ),
+    longEdges = Seq()
   )
 
   val aconet = CCEmbedding(
@@ -70,7 +71,8 @@ object PearlChainSamples:
       (left = IndexedSeq(15, 7), right = IndexedSeq(6, 1)),
       (left = IndexedSeq(0, 17), right = IndexedSeq(22, 4)),
       (left = IndexedSeq(18, 19), right = IndexedSeq(14, 13))
-    )
+    ),
+    longEdges = Seq()
   )
 
   val aconetLabels = IndexedSeq(

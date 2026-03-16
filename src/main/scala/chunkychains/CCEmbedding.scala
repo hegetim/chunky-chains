@@ -16,11 +16,13 @@ import chunkychains.SimpleGraph.Edge
  * L 1     4    bottom
  *     2 3
  */
+/* long edge are not part of `base` */
 case class CCEmbedding(
     base: ClusterGraph,
     top: IndexedSeq[Int],
     bottom: IndexedSeq[Int],
-    intermediate: IndexedSeq[(left: IndexedSeq[Int], right: IndexedSeq[Int])]
+    intermediate: IndexedSeq[(left: IndexedSeq[Int], right: IndexedSeq[Int])],
+    longEdges: Seq[Edge]
 ):
   export base.{productElementNames => _, productIterator => _, *}
 

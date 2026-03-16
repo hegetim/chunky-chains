@@ -104,12 +104,13 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
         case LR.Left  => Vec2D(-xx, y - baselineOffset)
         case LR.Right => Vec2D(xx, y - baselineOffset)
 
+    def handleTarget(t: LabelTarget) =
+      (t, fromPolar(radius, t.phi).flipY.y * labelExcentricity, t.tpe.ordinal)
+
     val res = mutable.ArrayBuffer.empty[SvgFrag]
     for ((c, side), targets) <- allTargets.groupBy(t => (t.center, t.side)) do
-      val (groupSorted, yTargets) = targets
-        .map(t => t -> fromPolar(radius, t.phi).flipY.y * labelExcentricity)
-        .sortBy(_._2)
-        .unzip
+      val (groupSorted, yTargets, _) =
+        targets.map(handleTarget).sortBy(_.tail).unzip3
       val ys = MatchLabels
         .leastSquares(labelCandidates, yTargets)
         .map(labelCandidates(_))
