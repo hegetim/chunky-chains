@@ -15,18 +15,20 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
     emb: CCEmbedding,
     vertexLabels: IndexedSeq[String]
 ):
-  import config.{gateAngle => alpha, *}, emb.numberOfClusters
+  import config.{gateAngle => alpha, styles => css, *}, emb.numberOfClusters
 
   private val eps = 1e-8
 
   val radius =
+    def groupSize(cid: Int, side: LR) =
+      emb.group(cid, side).map(emb(_).degree + 1).sum
     val s = 2 * sin(alpha / 2)
     var rmax = (emb.top.size * edgeGap) / (2 * pi - alpha)
     rmax = rmax max ((emb.sizeOfBottomGroup(clusterId = 0) + 1) * edgeGap) / s
     for cid <- 1 until numberOfClusters - 1 do
       rmax = ((emb.sizeOfBottomGroup(cid) + 1) * edgeGap) / s
-        `max` ((emb.group(cid, LR.Left).size + 1) * edgeGap) / (pi - alpha)
-        `max` ((emb.group(cid, LR.Right).size + 1) * edgeGap) / (pi - alpha)
+        `max` (groupSize(cid, LR.Left) * edgeGap) / (pi - alpha)
+        `max` (groupSize(cid, LR.Right) * edgeGap) / (pi - alpha)
     rmax max (emb.bottom.size * edgeGap) / (2 * pi - alpha)
   end radius
   private val r2 = radius * radius
@@ -39,9 +41,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
     def la = if (toPhi + 2 * pi - fromPhi) % (2 * pi) >= pi then "1" else "0"
     SvgFrag(
       frag = path(
-        stroke := nodeStroke,
-        strokeWidth := nodeStrokeWidth,
-        fill := "none",
+        css.`node-arc`,
         d := s"M ${from + center} A $radius,$radius 0,$la,0 ${to + center}"
       ),
       bbCenter = center,
@@ -60,12 +60,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
         val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
         s"a $r1,$r1 0,0,$cw ${to - from}"
     SvgFrag(
-      frag = path(
-        stroke := edgeStroke,
-        strokeWidth := edgeStrokeWidth,
-        fill := "none",
-        d := s"M ${from + center} $chord"
-      ),
+      frag = path(css.`edge-arc`, d := s"M ${from + center} $chord"),
       bbCenter = center,
       bbSpan = Vec2D(radius, radius)
     )
@@ -94,12 +89,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
     val pt1 = pseudoArc(fromPhi, midPhi, outgoing = true)
     val pt2 = pseudoArc(2 * pi - midPhi, toPhi, outgoing = false)
     SvgFrag(
-      frag = path(
-        stroke := edgeStroke,
-        strokeWidth := edgeStrokeWidth,
-        fill := "none",
-        d := s"M ${from + top} $pt1 v $dy $pt2"
-      ),
+      frag = path(css.`edge-arc`, d := s"M ${from + top} $pt1 v $dy $pt2"),
       bbCenter = top + Vec2D(0, radius + 0.5 * dy),
       bbSpan = Vec2D(radius, 2 * radius)
     )
@@ -132,8 +122,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
             textAnchor := (side match
               case LR.Left  => "end"
               case LR.Right => "start"),
-            fontSize := labelFontSize,
-            fill := labelStroke,
+            css.`vertex-label`,
             s
           ),
           bbCenter = pos,
@@ -232,14 +221,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
       y += d
     res.sortInPlace().toIndexedSeq
 
-  // def viewBox =
-  //   val margin = 0.1 * radius
-  //   val left = -radius - margin // todo handle labels :(
-  //   val top = -margin
-  //   val width = 2 * (radius + margin) // todo handle labels :(
-  //   val height =
-  //     2 * (margin + radius) + (numberOfClusters - 1) * (2 * radius + clusterGap)
-  //   s"$left $top $width $height"
+  def mkSvg = SvgUtils.mkSvg(mkFragments, Vec2D(10, 10), css.styleSheetText)
 end PearlChainDrawing
 
 object PearlChainDrawing:
@@ -286,7 +268,9 @@ object PearlChainDrawing:
       labelStroke: String,
       labelDisplacement: Double,
       labelExcentricity: Double
-  )
+  ):
+    lazy val styles = PearlChainStyles(this)
+  end Config
 
   object withDefaults:
     private val cfg = PearlChainDrawing.Config(
@@ -297,9 +281,9 @@ object PearlChainDrawing:
       nodeStrokeWidth = 4,
       nodeStroke = "#ff7f00",
       edgeStrokeWidth = 1,
-      edgeStroke = "#cccccc",
+      edgeStroke = "#ffffff",
       labelFontSize = 11,
-      labelStroke = "#cccccc",
+      labelStroke = "#ffffff",
       lineHeight = 1.2,
       baselineRatio = 0.15,
       letterAspectRatio = 0.61,
