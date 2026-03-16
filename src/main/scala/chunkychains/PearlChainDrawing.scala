@@ -19,15 +19,14 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
 
   private val eps = 1e-8
 
-  // todo check if these are still correct for gate nodes
   val radius =
     val s = 2 * sin(alpha / 2)
     var rmax = (emb.top.size * edgeGap) / (2 * pi - alpha)
     rmax = rmax max ((emb.sizeOfBottomGroup(clusterId = 0) + 1) * edgeGap) / s
     for cid <- 1 until numberOfClusters - 1 do
       rmax = ((emb.sizeOfBottomGroup(cid) + 1) * edgeGap) / s
-        `max` (emb.group(cid, LR.Left).size * edgeGap) / (pi - alpha)
-        `max` (emb.group(cid, LR.Right).size * edgeGap) / (pi - alpha)
+        `max` ((emb.group(cid, LR.Left).size + 1) * edgeGap) / (pi - alpha)
+        `max` ((emb.group(cid, LR.Right).size + 1) * edgeGap) / (pi - alpha)
     rmax max (emb.bottom.size * edgeGap) / (2 * pi - alpha)
   end radius
 
@@ -129,15 +128,16 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
 
     def handleGroup(cid: Int, side: LR, isTerminal: Boolean) =
       val center = Vec2D(0, (2 * radius + clusterGap) * cid + radius)
-      val groupSize = emb.group(cid, side).map(emb(_).neighbors.size).sum
+      val group = emb.group(cid, side)
+      val groupSize = group.map(emb(_).neighbors.size).sum + group.size
       val groupSpan = if isTerminal then 2 * pi - alpha else pi - alpha
       val edgeSpan = groupSpan / groupSize
       var phi = side match
         case LR.Left  => (pi + alpha) / 2
         case LR.Right => 2 * pi - (pi - alpha) / 2
-      for Vertex(u, nbrs) <- emb.group(cid, side).map(emb(_)) do
+      for Vertex(u, nbrs) <- group.map(emb(_)) do
         val start = phi
-        phi = (phi + edgeSpan / 2) % (2 * pi)
+        phi = (phi + edgeSpan) % (2 * pi)
         for edge <- emb.edgesAtVertexOrdered(u) do
           edgeArcs.updateWith(edge.undirected): maybePartialEdge =>
             maybePartialEdge match
@@ -151,10 +151,10 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
           phi = (phi + edgeSpan) % (2 * pi)
         end for
 
-        phi = (start + nbrs.size / (2.0 * groupSize) * groupSpan) % (2 * pi)
+        phi = (start + (nbrs.size + 1) / 2.0 * edgeSpan) % (2 * pi)
         labelTargets += LabelTarget(phi, vertexLabels(u), center, LT.Vertex)
 
-        phi = (start + nbrs.size.toDouble / groupSize * groupSpan) % (2 * pi)
+        phi = (start + (nbrs.size + 1) * edgeSpan) % (2 * pi)
         nodeArcs += NodeArc(start, phi, center)
       end for
     end handleGroup
