@@ -11,9 +11,26 @@ object SvgUtils:
     val tl = center - span - padding
     val wh = 2 * (span + padding)
     svg(
-      tag("style")(styles),
       attr("xmlns") := "http://www.w3.org/2000/svg",
       viewBox := s"${tl.x} ${tl.y} ${wh.x} ${wh.y}",
+      tag("style")(styles),
+      defs(
+        marker(
+          id := "arrow-head",
+          fill := "context-fill",
+          stroke := "context-stroke",
+          refX := 0,
+          refY := 4,
+          markerHeight := 8,
+          markerWidth := 10,
+          viewBox := "0 0 10 8",
+          orient := "auto-start-reverse",
+          path(
+            strokeLinejoin := "round",
+            d := "M 8.5 4 H 1.5 M 6 4 L 4 1 L 9 4 L 4 7 z"
+          )
+        )
+      ),
       frags.map(_.frag)
     )
   end mkSvg
@@ -56,6 +73,13 @@ class PearlChainStyles(config: PearlChainDrawing.Config) extends StyleSheet:
     css.fontSize := config.labelFontSize,
     css.fontFamily := "sans-serif",
     css.css("fill") := config.labelStroke
+  )
+
+  val `long-edge-label` = cls(
+    css.fontSize := config.labelFontSize * 0.85,
+    css.fontFamily := "sans-serif",
+    css.css("fill") := config.labelStroke,
+    css.textDecoration.underline
   )
 
   val `node-arc` = cls(

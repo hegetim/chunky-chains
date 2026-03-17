@@ -1,7 +1,7 @@
 package chunkychains
 
 import PearlChainDrawing.{LabelType => LT, *}
-import SimpleGraph.{Edge, Vertex}
+import SimpleGraph.{GraphBuffer, Edge, Vertex}
 import CCEmbedding.{LR, EmbeddedVertex}
 import Vec2D.fromPolar
 
@@ -19,6 +19,11 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
 
   private val eps = 1e-8
 
+  val longEdgeGraph =
+    val buf = GraphBuffer.reserve(emb.numberOfVertices)
+    buf ++= emb.longEdges
+    buf.mkGraphUnsafe(SimpleGraph.noChecks)
+
   val radius =
     def groupSize(cid: Int, side: LR) =
       emb.group(cid, side).map(emb(_).degree + 1).sum
@@ -33,11 +38,9 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
   end radius
   private val r2 = radius * radius
 
-  private val halfNodeGapAngle = nodeGap / (2 * radius)
-
   private def nodeArc(fromPhi: Double, toPhi: Double, center: Vec2D) =
-    def from = fromPolar(radius, fromPhi + halfNodeGapAngle).flipY
-    def to = fromPolar(radius, toPhi - halfNodeGapAngle).flipY
+    def from = fromPolar(radius, fromPhi + nodeGap / (2 * radius)).flipY
+    def to = fromPolar(radius, toPhi - nodeGap / (2 * radius)).flipY
     def la = if (toPhi + 2 * pi - fromPhi) % (2 * pi) >= pi then "1" else "0"
     SvgFrag(
       frag = path(
@@ -96,42 +99,75 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
   end interClusterEdge
 
   private val baselineOffset = labelFontSize * (baselineRatio - 0.5)
+  private def placeLabel(side: LR, y: Double, tpe: LT, len: Int) =
+    val yy = y + labelFontSize / 2 * -signum(y)
+    val dx = tpe match
+      case LT.Vertex   => labelDisplacement
+      case LT.LongEdge => 3 * labelDisplacement + 10 * edgeStrokeWidth
+    val xx = sqrt(r2 - yy * yy) + dx
+    val ref = side match
+      case LR.Left  => Vec2D(-xx, y - baselineOffset)
+      case LR.Right => Vec2D(xx, y - baselineOffset)
+    val w = letterAspectRatio * len * labelFontSize
+    val bb = side match
+      case LR.Left  => Vec2D(-xx - w / 2, y) -> Vec2D(w / 2, labelFontSize / 2)
+      case LR.Right => Vec2D(xx + w / 2, y) -> Vec2D(w / 2, labelFontSize / 2)
+    ref *: bb
+  end placeLabel
+
+  private def targetTriple(t: LabelTarget) =
+    (t, fromPolar(radius, t.phi).flipY.y * labelExcentricity, t.tpe)
+
+  private def mkLeader(phi: Double, center: Vec2D, y: Double, side: LR) =
+    val from = fromPolar(radius, phi).flipY
+    val yy = y + labelFontSize / 2 * -signum(y)
+    val xx = sqrt(r2 - yy * yy) + 1.5 * labelDisplacement
+    val (mid, to) = side match
+      case LR.Left  => Vec2D(-xx, y) -> Vec2D(-xx - labelDisplacement, y)
+      case LR.Right => Vec2D(xx, y) -> Vec2D(xx + labelDisplacement, y)
+    path(
+      css.`edge-arc`,
+      markerEnd := "url(#arrow-head)",
+      d := s"M ${from + center} L ${mid + center} L ${to + center}"
+    )
+  end mkLeader
+
   def labels(allTargets: Seq[LabelTarget]) =
-    def placeLabel(side: LR, y: Double) =
-      val yy = y + labelFontSize / 2 * -signum(y)
-      val xx = sqrt(r2 - yy * yy) + labelDisplacement
-      side match
-        case LR.Left  => Vec2D(-xx, y - baselineOffset)
-        case LR.Right => Vec2D(xx, y - baselineOffset)
-
-    def handleTarget(t: LabelTarget) =
-      (t, fromPolar(radius, t.phi).flipY.y * labelExcentricity, t.tpe.ordinal)
-
-    val res = mutable.ArrayBuffer.empty[SvgFrag]
+    val lbls = mutable.ArrayBuffer.empty[SvgFrag]
+    val ldrs = mutable.ArrayBuffer.empty[SvgFrag]
     for ((c, side), targets) <- allTargets.groupBy(t => (t.center, t.side)) do
       val (groupSorted, yTargets, _) =
-        targets.map(handleTarget).sortBy(_.tail).unzip3
+        targets.map(targetTriple).sortBy(_.tail).unzip3
       val ys = MatchLabels
         .leastSquares(labelCandidates, yTargets)
         .map(labelCandidates(_))
-      for (LabelTarget(_, s, _, tpe), yy) <- groupSorted zip ys do
-        val pos = c + placeLabel(side, yy)
-        res += SvgFrag(
+      for (LabelTarget(phi, s, _, tpe), yy) <- groupSorted zip ys do
+        val (ref, bbc, bbs) = placeLabel(side, yy, tpe, s.length)
+        lbls += SvgFrag(
           frag = text(
-            x := pos.x,
-            y := pos.y,
+            x := c.x + ref.x,
+            y := c.y + ref.y,
             textAnchor := (side match
               case LR.Left  => "end"
               case LR.Right => "start"),
-            css.`vertex-label`,
+            (tpe match
+              case LT.Vertex   => css.`vertex-label`
+              case LT.LongEdge => css.`long-edge-label`
+            ),
             s
           ),
-          bbCenter = pos,
-          bbSpan = Vec2D(s.length * letterAspectRatio, 1) * labelFontSize
+          bbCenter = bbc,
+          bbSpan = bbs
         )
+        if showLeaders && tpe == LT.LongEdge then
+          ldrs += SvgFrag(
+            mkLeader(phi, c, yy, side),
+            bbCenter = c,
+            bbSpan = Vec2D(0, 0)
+          )
       end for
     end for
-    res
+    (lbls, ldrs)
   end labels
 
   def mkFragments =
@@ -168,6 +204,8 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
 
         phi = (start + (nbrs.size + 1) / 2.0 * edgeSpan) % (2 * pi)
         labelTargets += LabelTarget(phi, vertexLabels(u), center, LT.Vertex)
+        for v <- longEdgeGraph(u).neighbors do
+          labelTargets += LabelTarget(phi, vertexLabels(v), center, LT.LongEdge)
 
         phi = (start + (nbrs.size + 1) * edgeSpan) % (2 * pi)
         nodeArcs += NodeArc(start, phi, center)
@@ -201,15 +239,17 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
       handleGate(cid)
     handleGroup(cid = numberOfClusters - 1, side = LR.Left, isTerminal = true)
 
+    val (labels_, leaders) = labels(labelTargets.toSeq)
     edgeArcs.values.toSeq.map:
       case PartialEdge(center, Intra(fromPhi, toPhi)) =>
         intraClusterEdge(fromPhi, toPhi, center)
       case PartialEdge(top, Inter(fromPhi, midPhi, toPhi)) =>
         interClusterEdge(fromPhi, midPhi, toPhi, top)
       case err => sys.error(s"incomplete edge: $err")
+    ++ leaders
     ++ nodeArcs.map:
       case NodeArc(fromPhi, toPhi, center) => nodeArc(fromPhi, toPhi, center)
-    ++ labels(labelTargets.toSeq)
+    ++ labels_
   end mkFragments
 
   val labelCandidates =
@@ -251,7 +291,8 @@ object PearlChainDrawing:
   ):
     val side = if phi >= pi / 2 && phi <= 3 * pi / 2 then LR.Left else LR.Right
 
-  private[PearlChainDrawing] enum LabelType { case Vertex, LongEdge }
+  private[PearlChainDrawing] enum LabelType derives Ordering:
+    case Vertex, LongEdge
 
   case class Config(
       gateAngle: Double,
@@ -268,7 +309,8 @@ object PearlChainDrawing:
       letterAspectRatio: Double,
       labelStroke: String,
       labelDisplacement: Double,
-      labelExcentricity: Double
+      labelExcentricity: Double,
+      showLeaders: Boolean
   ):
     lazy val styles = PearlChainStyles(this)
   end Config
@@ -288,8 +330,9 @@ object PearlChainDrawing:
       lineHeight = 1.2,
       baselineRatio = 0.15,
       letterAspectRatio = 0.61,
-      labelDisplacement = 3,
-      labelExcentricity = 1.05
+      labelDisplacement = 4,
+      labelExcentricity = 1.05,
+      showLeaders = true
     )
 
     def apply(

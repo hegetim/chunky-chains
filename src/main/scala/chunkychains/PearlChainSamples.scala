@@ -1,6 +1,6 @@
 package chunkychains
 
-import SimpleGraph.Vertex
+import SimpleGraph.{Edge, Vertex}
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.{attr => _, *},
   scalatags.Text.svgAttrs.*
 
@@ -72,7 +72,7 @@ object PearlChainSamples:
       (left = IndexedSeq(0, 17), right = IndexedSeq(22, 4)),
       (left = IndexedSeq(18, 19), right = IndexedSeq(14, 13))
     ),
-    longEdges = Seq()
+    longEdges = Seq(Edge(2, 7), Edge(4, 10), Edge(7, 20))
   )
 
   val aconetLabels = IndexedSeq(

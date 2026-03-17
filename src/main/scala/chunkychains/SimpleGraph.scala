@@ -3,15 +3,20 @@ package chunkychains
 import scala.collection.mutable
 import SimpleGraph.*
 
-case class SimpleGraph(vertices: IndexedSeq[Vertex]):
+case class SimpleGraph private (vertices: IndexedSeq[Vertex], opts: Options):
+  import opts.*
+
   val numberOfVertices = vertices.size
   def apply(i: Int) = vertices(i)
 
-  if vertices.exists(_.neighbors.isEmpty) then sys.error("isolated vertex")
-  if vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size) then
-    sys.error("multi edges")
-  if breadthFirstSearch(this, 0).size != numberOfVertices then
-    sys.error("graph disconnected")
+  if noIsolatedVertices && vertices.exists(_.neighbors.isEmpty) then
+    sys.error("isolated vertex")
+  if noMultiEdges
+    && vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size)
+  then sys.error("multi edges")
+  if noDisconnectedGraph
+    && breadthFirstSearch(this, 0).size != numberOfVertices
+  then sys.error("graph disconnected")
 
   lazy val numberOfEdges = vertices.map(_.neighbors.size).sum / 2
   lazy val edges = for
@@ -31,9 +36,33 @@ object SimpleGraph:
     def degree = neighbors.size
   case class Edge(from: Int, to: Int):
     override def toString() = s"$from->$to"
-    def undirected = if from < to then this else Edge(to, from)
+    def undirected = if from < to then this else flipped
+    def flipped = Edge(to, from)
   case class WeightedEdge(from: Int, to: Int, weight: Double):
     def unweighted = Edge(from, to)
+
+  case class Options(
+      noIsolatedVertices: Boolean,
+      noMultiEdges: Boolean,
+      noDisconnectedGraph: Boolean
+  ):
+    def withNoIsolatedVertices = copy(noIsolatedVertices = true)
+    def withNoMultiEdges = copy(noMultiEdges = true)
+    def withNoDisconnectedGraph = copy(noDisconnectedGraph = true)
+
+  val noChecks = Options(false, false, false)
+  val allChecks = Options(true, true, true)
+
+  def apply(vertices: IndexedSeq[Vertex]) = new SimpleGraph(vertices, allChecks)
+
+  def fromUnsafe(vertices: IndexedSeq[Vertex]) =
+    new SimpleGraph(vertices, noChecks) with SecondParamList
+
+  trait SecondParamList:
+    self: SimpleGraph =>
+    def apply(opts: Options) = new SimpleGraph(self.vertices, opts)
+
+  given Ordering[Edge] = Ordering.by(Tuple.fromProductTyped)
 
   def breadthFirstSearch(g: SimpleGraph, start: Int) =
     val result = mutable.ArrayBuffer(start)
@@ -69,6 +98,47 @@ object SimpleGraph:
     end while
     assert(false, s"$to unreachable from $from")
   end shortestPath
+
+  class GraphBuffer(g: SimpleGraph):
+    private var size = g.numberOfVertices
+    private val halfEdges =
+      mutable.ArrayBuffer(g.edges.flatMap(e => Seq(e, e.flipped))*)
+
+    def addEdge(from: Int, to: Int) =
+      size = size max from + 1 max to + 1
+      halfEdges += Edge(from, to)
+      halfEdges += Edge(to, from)
+
+    def addVertex(v: Int) = size = size max v + 1
+
+    def +=(e: Edge) =
+      size = size max e.from + 1 max e.to + 1
+      halfEdges += e
+      halfEdges += e.flipped
+
+    def ++=(es: Seq[Edge]) = es.foreach(this += _)
+
+    private def mkVertices =
+      halfEdges.sortInPlace()
+      var i = 0
+      for u <- 0 until size yield
+        var j = i
+        while j < halfEdges.size && halfEdges(j).from == u do j += 1
+        val nbrs = halfEdges.slice(i, j).map(_.to).toSeq
+        i = j
+        Vertex(u, nbrs)
+
+    def mkGraph = SimpleGraph(mkVertices)
+    def mkGraphUnsafe(opts: SimpleGraph.Options) =
+      SimpleGraph.fromUnsafe(mkVertices)(opts)
+  end GraphBuffer
+
+  object GraphBuffer:
+    def empty = GraphBuffer(SimpleGraph.fromUnsafe(IndexedSeq()))
+    def reserve(size: Int) =
+      val res = GraphBuffer.empty
+      if size > 0 then res.addVertex(size - 1)
+      res
 
   class AdjacencyMatrix(g: SimpleGraph):
     private val n = g.numberOfVertices
