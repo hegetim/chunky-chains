@@ -2,7 +2,7 @@ package chunkychains
 
 import PearlChainDrawing.{LabelType => LT, *}
 import SimpleGraph.{GraphBuffer, Edge, Vertex}
-import CCEmbedding.{LR, EmbeddedVertex}
+import PearlChainEmbedding.EmbeddedVertex
 import Vec2D.fromPolar
 
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
@@ -12,7 +12,7 @@ import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
 
 class PearlChainDrawing(config: PearlChainDrawing.Config)(
-    emb: CCEmbedding,
+    emb: PearlChainEmbedding,
     vertexLabels: IndexedSeq[String]
 ):
   import config.{gateAngle => alpha, styles => css, *}, emb.numberOfClusters
@@ -127,7 +127,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config)(
       case LR.Right => Vec2D(xx, y) -> Vec2D(xx + labelDisplacement, y)
     path(
       css.`edge-arc`,
-      markerEnd := "url(#arrow-head)",
+      markerEnd := "url(#arrow-extra)",
       d := s"M ${from + center} L ${mid + center} L ${to + center}"
     )
   end mkLeader
@@ -336,12 +336,15 @@ object PearlChainDrawing:
     )
 
     def apply(
-        emb: CCEmbedding,
+        emb: PearlChainEmbedding,
         vertexLabels: IndexedSeq[String]
     ): PearlChainDrawing = PearlChainDrawing(cfg)(emb, vertexLabels)
     def apply(
         f: Config => Config
-    )(emb: CCEmbedding, vertexLabels: IndexedSeq[String]): PearlChainDrawing =
+    )(
+        emb: PearlChainEmbedding,
+        vertexLabels: IndexedSeq[String]
+    ): PearlChainDrawing =
       PearlChainDrawing(f(cfg))(emb, vertexLabels)
   end withDefaults
 end PearlChainDrawing

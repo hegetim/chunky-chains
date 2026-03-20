@@ -20,3 +20,5 @@ def binSearch(from: Int, to: Int)(runMin: (i: Int) => Boolean): Int =
       if from == m then m
       else binSearch(from, m)(runMin)
     else binSearch(m + 1, to)(runMin)
+
+enum LR derives Ordering { case Left, Right }

@@ -1,6 +1,6 @@
 package chunkychains
 
-import chunkychains.CCEmbedding.*
+import chunkychains.PearlChainEmbedding.*
 import chunkychains.SimpleGraph.Edge
 
 /* clusters are ccw-ordered */
@@ -17,7 +17,7 @@ import chunkychains.SimpleGraph.Edge
  *     2 3
  */
 /* long edge are not part of `base` */
-case class CCEmbedding(
+case class PearlChainEmbedding(
     base: ClusterGraph,
     top: IndexedSeq[Int],
     bottom: IndexedSeq[Int],
@@ -93,8 +93,7 @@ case class CCEmbedding(
   def sizeOfBottomGroup(clusterId: Int) =
     if clusterId == numberOfClusters - 1 then 0
     else edgesToNextCluster(clusterId).length
-end CCEmbedding
+end PearlChainEmbedding
 
-object CCEmbedding:
-  enum LR derives Ordering { case Left, Right }
+object PearlChainEmbedding:
   case class EmbeddedVertex(cluster: Int, side: LR, index: Int)

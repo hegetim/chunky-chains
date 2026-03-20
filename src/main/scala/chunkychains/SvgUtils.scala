@@ -16,18 +16,35 @@ object SvgUtils:
       tag("style")(styles),
       defs(
         marker(
-          id := "arrow-head",
+          id := "arrow-extra",
           fill := "context-fill",
           stroke := "context-stroke",
           refX := 0,
           refY := 4,
-          markerHeight := 8,
           markerWidth := 10,
+          markerHeight := 8,
           viewBox := "0 0 10 8",
           orient := "auto-start-reverse",
+          markerUnits := "userSpaceOnUse",
           path(
             strokeLinejoin := "round",
             d := "M 8.5 4 H 1.5 M 6 4 L 4 1 L 9 4 L 4 7 z"
+          )
+        ),
+        marker(
+          id := "arrow-inline",
+          fill := "context-stroke",
+          stroke := "context-stroke",
+          refX := 5,
+          refY := 0,
+          markerWidth := 6,
+          markerHeight := 9,
+          viewBox := "0 -4.5 6 9",
+          orient := "auto-start-reverse",
+          markerUnits := "userSpaceOnUse",
+          path(
+            strokeLinejoin := "round",
+            d := "M 5 0 Q 1.5,-1 0.5,-4 1.5,-1 5.5,0 1.5,1 0.5,4 1.5,1 5,0 z"
           )
         )
       ),
@@ -39,7 +56,7 @@ end SvgUtils
 case class SvgFrag(frag: TypedTag[String], bbCenter: Vec2D, bbSpan: Vec2D)
 
 object SvgFrag:
-  def apply(frag: TypedTag[String])(pts: Seq[Vec2D]): SvgFrag =
+  def apply(frag: TypedTag[String])(pts: Vec2D*): SvgFrag =
     val (center = bbCenter, span = bbSpan) = bbox(pts)
     SvgFrag(frag, bbCenter, bbSpan)
 
@@ -94,3 +111,27 @@ class PearlChainStyles(config: PearlChainDrawing.Config) extends StyleSheet:
     css.css("fill") := "none"
   )
 end PearlChainStyles
+
+class BiLinearStyles(config: BiLinearDrawing.Config) extends StyleSheet:
+  initStyleSheet()
+
+  override def customSheetName: Option[String] = Some("bilinear")
+
+  val `edge-arc` = cls(
+    css.css("stroke") := config.edgeStroke,
+    css.css("stroke-width") := config.edgeStrokeWidth,
+    css.css("fill") := "none"
+  )
+
+  val `node-marker` = cls(
+    css.css("stroke") := config.nodeStroke,
+    css.css("stroke-width") := config.nodeStrokeWidth,
+    css.css("fill") := config.nodeFill
+  )
+
+  val `vertex-label` = cls(
+    css.fontSize := config.labelFontSize,
+    css.fontFamily := "sans-serif",
+    css.css("fill") := config.labelColor
+  )
+end BiLinearStyles

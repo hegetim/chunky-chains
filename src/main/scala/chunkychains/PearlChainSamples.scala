@@ -5,10 +5,10 @@ import scalatags.Text.implicits.*, scalatags.Text.svgTags.{attr => _, *},
   scalatags.Text.svgAttrs.*
 
 object PearlChainSamples:
-  def enumerateLabels(emb: CCEmbedding) =
+  def enumerateLabels(emb: PearlChainEmbedding) =
     (0 until emb.numberOfVertices).map(_.toString)
 
-  val simpleCycle = CCEmbedding(
+  val simpleCycle = PearlChainEmbedding(
     ClusterGraph(
       base = SimpleGraph(
         IndexedSeq(
@@ -32,35 +32,36 @@ object PearlChainSamples:
     longEdges = Seq()
   )
 
-  val aconet = CCEmbedding(
+  val aconetBase = SimpleGraph:
+    IndexedSeq(
+      Vertex(0, Seq(4, 7)),
+      Vertex(1, Seq(6, 7)),
+      Vertex(2, Seq(14)),
+      Vertex(3, Seq(14)),
+      Vertex(4, Seq(0, 6, 13, 14, 15, 18, 19)),
+      Vertex(5, Seq(10)),
+      Vertex(6, Seq(1, 4)),
+      Vertex(7, Seq(0, 1, 10, 16, 17, 22)),
+      Vertex(8, Seq(10)),
+      Vertex(9, Seq(10)),
+      Vertex(10, Seq(5, 7, 8, 9, 11, 12)),
+      Vertex(11, Seq(10)),
+      Vertex(12, Seq(10)),
+      Vertex(13, Seq(4, 22)),
+      Vertex(14, Seq(2, 3, 4)),
+      Vertex(15, Seq(4, 16)),
+      Vertex(16, Seq(7, 15)),
+      Vertex(17, Seq(7, 18)),
+      Vertex(18, Seq(4, 17)),
+      Vertex(19, Seq(4, 20, 21)),
+      Vertex(20, Seq(19)),
+      Vertex(21, Seq(19)),
+      Vertex(22, Seq(7, 13))
+    )
+
+  val aconet = PearlChainEmbedding(
     base = ClusterGraph(
-      base = SimpleGraph(
-        IndexedSeq(
-          Vertex(0, Seq(4, 7)),
-          Vertex(1, Seq(6, 7)),
-          Vertex(2, Seq(14)),
-          Vertex(3, Seq(14)),
-          Vertex(4, Seq(0, 6, 13, 14, 15, 18, 19)),
-          Vertex(5, Seq(10)),
-          Vertex(6, Seq(1, 4)),
-          Vertex(7, Seq(0, 1, 10, 16, 17, 22)),
-          Vertex(8, Seq(10)),
-          Vertex(9, Seq(10)),
-          Vertex(10, Seq(5, 7, 8, 9, 11, 12)),
-          Vertex(11, Seq(10)),
-          Vertex(12, Seq(10)),
-          Vertex(13, Seq(4, 22)),
-          Vertex(14, Seq(2, 3, 4)),
-          Vertex(15, Seq(4, 16)),
-          Vertex(16, Seq(7, 15)),
-          Vertex(17, Seq(7, 18)),
-          Vertex(18, Seq(4, 17)),
-          Vertex(19, Seq(4, 20, 21)),
-          Vertex(20, Seq(19)),
-          Vertex(21, Seq(19)),
-          Vertex(22, Seq(7, 13))
-        )
-      ),
+      base = aconetBase,
       vtx2cluster = IndexedSeq(3, 2, 5, 5, 3, 0, 2, 2, 0, 0, 1, 1, 1, 4, 4, 2,
         1, 3, 4, 4, 5, 5, 3)
     ),
@@ -101,7 +102,7 @@ object PearlChainSamples:
     "Klagenfurt1"
   )
 
-  def draw(emb: CCEmbedding, labels: IndexedSeq[String]) =
+  def draw(emb: PearlChainEmbedding, labels: IndexedSeq[String]) =
     PearlChainDrawing.withDefaults(emb, labels).mkSvg
   end draw
 
