@@ -1,8 +1,9 @@
 package chunkychains
+package layout
 
 import org.apache.commons.math3.linear.*
 import org.apache.commons.math3.stat.StatUtils
-import SimpleGraph.*
+import core.SimpleGraph, SimpleGraph.*
 
 object MatrixTools:
   def withUnitWeights(g: SimpleGraph, unit: Double) = g.edges.map:

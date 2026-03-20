@@ -1,7 +1,8 @@
 package chunkychains
+package layout
 
 import upickle.default.*
-import scala.collection.mutable
+import collection.mutable
 
 import GurobiSolution.*
 

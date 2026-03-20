@@ -1,12 +1,14 @@
 package chunkychains
+package layout
 
 import org.apache.commons.math3.stat.correlation.Covariance
 import org.apache.commons.math3.linear.*
 
-import scala.collection.immutable.ArraySeq
-import scala.collection.mutable
+import collection.immutable.ArraySeq
+import collection.mutable
 
-import SimpleGraph.*, OrderedCC.*, MatrixTools.*
+import core.SimpleGraph, SimpleGraph.*, OrderedCC.*, MatrixTools.*
+import chunkychains.layout.MatrixTools
 
 @main def heuristic(inPath: os.Path) =
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")

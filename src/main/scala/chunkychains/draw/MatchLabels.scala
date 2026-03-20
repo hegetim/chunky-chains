@@ -1,4 +1,4 @@
-package chunkychains
+package chunkychains.draw
 
 object MatchLabels:
   def leastSquares(candidates: IndexedSeq[Double], targets: Seq[Double]) =

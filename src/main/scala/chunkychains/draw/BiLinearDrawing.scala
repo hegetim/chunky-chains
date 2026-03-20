@@ -1,13 +1,13 @@
 package chunkychains
+package draw
+
+import core.SimpleGraph, SimpleGraph.Edge
 
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
-  scalatags.Text.svgAttrs.*
+  scalatags.Text.svgAttrs.*, scalatags.Text.TypedTag
 
-import chunkychains.SimpleGraph.Edge
-
-import scala.collection.mutable
-import Math.{sqrt}
-import scalatags.Text.TypedTag
+import collection.mutable
+import Math.sqrt
 
 /* `order` starts with top-left vertex, then lrlrlr...  Vacant entries are -1 */
 class BiLinearEmbedding(base: SimpleGraph, order: IndexedSeq[Int]):
@@ -137,11 +137,11 @@ class BiLinearDrawing(config: Config)(
     for e @ Edge(u, v) <- emb.edges do
       val (ul, vl) = (emb.layer(u), emb.layer(v))
       val (us, vs) = (emb.side(u), emb.side(v))
-      val dy = ((ul max vl) - (ul min vl)) * unt
+      val dy = (ul - vl).abs * unt
       val (top, ts) = if ul < vl then (pos(u), us) else (pos(v), vs)
       assert(
         us != vs || ul != vl,
-        s"$u and $v have identical positions (l=$ul, s=$us)"
+        s"$u and $v have identical positions (layler=$ul, side=$us)"
       )
       edgeArcs += (if us == vs then singleArc(top, dy, us)
                    else if ul == vl then hline(top.y)

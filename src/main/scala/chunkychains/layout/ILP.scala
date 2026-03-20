@@ -1,7 +1,8 @@
 package chunkychains
+package layout
 
-import scala.collection.{BitSet, mutable}
-import SimpleGraph.*, ILP.*
+import collection.{BitSet, mutable}
+import core.SimpleGraph, SimpleGraph.*, ILP.*
 
 @main def gml2lp(inPath: os.Path, outPath: os.Path) =
   if !os.isDir(outPath) then sys.error(s"$outPath is not a directory")

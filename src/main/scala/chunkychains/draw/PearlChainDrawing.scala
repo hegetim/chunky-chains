@@ -1,7 +1,8 @@
 package chunkychains
+package draw
 
 import PearlChainDrawing.{LabelType => LT, *}
-import SimpleGraph.{GraphBuffer, Edge, Vertex}
+import chunkychains.core.SimpleGraph, SimpleGraph.{GraphBuffer, Edge, Vertex}
 import PearlChainEmbedding.EmbeddedVertex
 import Vec2D.fromPolar
 
@@ -10,6 +11,11 @@ import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
 
 import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
+import chunkychains.core.SimpleGraph
+import chunkychains.draw.Vec2D
+import chunkychains.draw.MatchLabels
+import chunkychains.draw.PearlChainEmbedding
+import chunkychains.draw.{PearlChainStyles, SvgFrag, SvgUtils}
 
 class PearlChainDrawing(config: PearlChainDrawing.Config)(
     emb: PearlChainEmbedding,

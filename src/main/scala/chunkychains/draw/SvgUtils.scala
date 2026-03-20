@@ -1,4 +1,4 @@
-package chunkychains
+package chunkychains.draw
 
 import scala.annotation.targetName
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,

@@ -1,7 +1,8 @@
 package chunkychains
+package draw
 
-import chunkychains.PearlChainEmbedding.*
-import chunkychains.SimpleGraph.Edge
+import chunkychains.core.{ClusterGraph, SimpleGraph}, SimpleGraph.Edge
+import PearlChainEmbedding.*
 
 /* clusters are ccw-ordered */
 /*     3 2

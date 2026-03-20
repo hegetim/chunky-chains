@@ -1,10 +1,11 @@
 package chunkychains
+package layout
 
-import scala.util.Random
-import scala.concurrent.duration.Duration
-import scala.collection.mutable
+import util.Random
+import concurrent.duration.Duration
+import collection.mutable
 
-import SimpleGraph.*, PerfectChain.*, MatrixTools.*
+import core.SimpleGraph, SimpleGraph.*, PerfectChain.*, MatrixTools.*
 
 @main def lzero(path: os.Path) =
   val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))

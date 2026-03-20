@@ -1,6 +1,6 @@
-package chunkychains
+package chunkychains.draw
 
-import SimpleGraph.{Edge, Vertex}
+import chunkychains.core.{ClusterGraph, SimpleGraph}, SimpleGraph.{Edge, Vertex}
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.{attr => _, *},
   scalatags.Text.svgAttrs.*
 

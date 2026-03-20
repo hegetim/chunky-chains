@@ -1,12 +1,12 @@
 package chunkychains
 
-import SimpleGraph.*
+import core.SimpleGraph, SimpleGraph.*
+
+import org.jgrapht.nio.gml, org.jgrapht.util.SupplierUtil,
+  org.jgrapht.graph as J
 
 import scala.jdk.CollectionConverters.*
-import org.jgrapht.nio.gml, org.jgrapht.util.SupplierUtil
-import org.jgrapht.graph as J
-
-import scala.collection.mutable
+import collection.mutable
 
 object GraphIO:
   def safeReadGml(path: os.Path) =

@@ -1,4 +1,4 @@
-package chunkychains
+package chunkychains.core
 
 import scala.collection.mutable
 import SimpleGraph.*

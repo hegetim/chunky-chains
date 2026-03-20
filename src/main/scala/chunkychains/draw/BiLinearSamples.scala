@@ -1,6 +1,6 @@
-package chunkychains
+package chunkychains.draw
 
-import SimpleGraph.{Edge, Vertex}
+import chunkychains.core.SimpleGraph, SimpleGraph.{Edge, Vertex}
 import PearlChainSamples.{aconetBase, aconetLabels}
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.{attr => _, *},
   scalatags.Text.svgAttrs.*
