@@ -99,6 +99,11 @@ object SimpleGraph:
     assert(false, s"$to unreachable from $from")
   end shortestPath
 
+  def bandwidth(g: SimpleGraph, order: IndexedSeq[Int]) =
+    val f = (0 until g.numberOfVertices).toArray
+    for (v, i) <- order.zipWithIndex do f(v) = i
+    g.edges.map(e => (f(e.from) - f(e.to)).abs).max
+
   class GraphBuffer(g: SimpleGraph):
     private var size = g.numberOfVertices
     private val halfEdges =

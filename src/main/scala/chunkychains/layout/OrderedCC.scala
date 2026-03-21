@@ -10,43 +10,69 @@ import collection.mutable
 import core.SimpleGraph, SimpleGraph.*, OrderedCC.*, MatrixTools.*
 import chunkychains.layout.MatrixTools
 
+@main def orderedCCTest(gmlPath: os.Path) =
+  val graph = GraphIO.readGml(gmlPath.toIO).graph
+  val bfso = bfsOrder(graph)
+  println(s"bfs bw=${bandwidth(graph, bfso)}")
+
+  val pcao = pcaOrder(graph)
+  println(s"pca bw=${bandwidth(graph, pcao)}")
+
+  val (order = cmo, bandwidth = cmb) = CuthillMcKee.bruteForceStart(graph)
+  println(s"cm bw=$cmb")
+
+  // val nchco = NodeCentroidHillClimbing(graph).run().order
+  // println(s"nchc bw=${bandwidth(graph, nchco)}")
+end orderedCCTest
+
+private def mkResultLine(
+    filename: String,
+    graph: SimpleGraph,
+    mode: String,
+    binSize: Int,
+    obj: Double,
+    order: IndexedSeq[Int],
+    binSizes: IndexedSeq[Int]
+) =
+  var i = 0
+  val bins = (for size <- binSizes yield
+    i += size
+    order.slice(i - size, i).mkString(",")
+  ).mkString("|")
+  s"$filename;${graph.numberOfVertices};${graph.numberOfEdges};$mode;$binSize;$obj;$bins"
+end mkResultLine
+
 @main def heuristic(inPath: os.Path) =
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
-  val results = mutable.ArrayBuffer("file;mode;n;m;c;obj;bins")
+  val results = mutable.ArrayBuffer("file;n;m;mode;c;obj;bins")
 
   for
     gml <- os.list(inPath).filter(_.ext == "gml");
     graph <- GraphIO.safeReadGml(gml).toOption
+    name = gml.baseName
+    _ =
+      println:
+        s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges}"
+    cMin = graph.vertices.map(_.degree).max / 3 + 1
+    cMax = graph.numberOfVertices + 1 / 2
+    (mode, ord) <- Seq(
+      "bfs" -> bfsOrder(graph),
+      "pca" -> pcaOrder(graph),
+      "cm" -> CuthillMcKee.bruteForceStart(graph).order
+    )
+    binSize <- LazyList
+      .iterate(cMin)(x => x + (x * x + 500) / 501)
+      .takeWhile(_ <= cMax)
   do
-    val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
-    println:
-      s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binSize"
-
-    def mkResultLine(
-        mode: String,
-        obj: Double,
-        order: IndexedSeq[Int],
-        binSizes: IndexedSeq[Int]
-    ) =
-      var i = 0
-      val bins = (for size <- binSizes yield
-        i += size
-        order.slice(i - size, i).mkString(",")
-      ).mkString("|")
-      s"${gml.baseName};$mode;${graph.numberOfVertices};${graph.numberOfEdges};$binSize;$obj;$bins"
-    end mkResultLine
-
-    val bfso = bfsOrder(graph)
-    val (objVal = objValBfs, bins = binsBfs) = OrderedCC(graph, binSize, bfso)
-    results += mkResultLine("bfs", objValBfs, bfso, binsBfs)
-
-    val pcao = pcaOrder(graph)
-    val (objVal = objValPca, bins = binsPca) = OrderedCC(graph, binSize, pcao)
-    results += mkResultLine("pca", objValPca, pcao, binsPca)
+    val (objVal = obj, bins = bins) = OrderedCC(graph, binSize, ord)
+    results += mkResultLine(name, graph, mode, binSize, obj, ord, bins)
   end for
 
-  os.write(os.pwd / "result.csv", results.mkString("\n"))
+  os.write.over(
+    os.pwd / s"${inPath.baseName}_heuristic.csv",
+    results.mkString("\n")
+  )
 end heuristic
 
 object OrderedCC:
