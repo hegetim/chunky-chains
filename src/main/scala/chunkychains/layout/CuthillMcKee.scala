@@ -33,7 +33,7 @@ object CuthillMcKee:
     result.toIndexedSeq
   end order
 
-  def cmSpanningTree(g: SimpleGraph, start: Int) =
+  def spanningTree(g: SimpleGraph, start: Int) =
     val result = mutable.ArrayBuffer.empty[Edge]
     val queue = mutable.ArrayDeque(start)
     val explored = mutable.BitSet(start)
@@ -43,7 +43,7 @@ object CuthillMcKee:
         explored += v
         result += Edge(u, v)
         queue += v
-    result.toSeq
-  end cmSpanningTree
+    result.toIndexedSeq
+  end spanningTree
 
 end CuthillMcKee

@@ -21,8 +21,8 @@ import chunkychains.layout.MatrixTools
   val (order = cmo, bandwidth = cmb) = CuthillMcKee.bruteForceStart(graph)
   println(s"cm bw=$cmb")
 
-  // val nchco = NodeCentroidHillClimbing(graph).run().order
-  // println(s"nchc bw=${bandwidth(graph, nchco)}")
+  val nchco = NodeCentroidHillClimbing(graph).run().order
+  println(s"nchc bw=${bandwidth(graph, nchco)}")
 end orderedCCTest
 
 private def mkResultLine(

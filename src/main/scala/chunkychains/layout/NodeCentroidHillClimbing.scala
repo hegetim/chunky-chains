@@ -8,17 +8,17 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
   private val lambda = 0.95
 
   private val f = (0 until g.numberOfVertices).toArray
+  private var bestBw = Int.MaxValue
 
   def initialize(start: Int) =
     val bfsOrder = breadthFirstSearch(g, start)
     for (v, i) <- bfsOrder.zipWithIndex do f(v) = i
-    println(s"init at $start")
 
   def bandwidth = g.edges.map(e => (f(e.from) - f(e.to)).abs).max
 
   def nodeCentroids() =
     val bw = bandwidth
-    println(s"before nc: bw=$bw")
+    if bw < bestBw then stash()
     val w = f.map(_.toDouble)
     val c = Array.fill(g.numberOfVertices)(1)
     for Edge(u, v) <- g.edges if (f(u) - f(v)).abs >= lambda * bw do
@@ -34,13 +34,13 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
   private def isCrit(bw: Int, v: Int) =
     val fv = f(v)
     val d = (for u <- g(v).neighbors yield (f(u) - fv).abs).max
-    if d < bw then 0 else 1
+    if d < bw then 0 else if d == bw then 1 else 2
 
   private def isCritSwapped(bw: Int, v: Int, u: Int) =
     val fv = f(u)
     val d = (for x <- g(v).neighbors
     yield ((if x == u then f(v) else f(x)) - fv).abs).max
-    if d < bw then 0 else 1
+    if d < bw then 0 else if d == bw then 1 else 2
 
   private def critNeighbors(v: Int) =
     val min = g(v).neighbors.map(f(_)).min
@@ -48,11 +48,9 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
     val mid = (min + max) / 2
     g(v).neighbors.filter(u => (mid - f(u)).abs < (mid - f(v)).abs)
 
-  /* this part is broken :( */
   def hillClimbing() =
     var canImprove = true
     var bw = bandwidth
-    println(s"before hc: bw=$bw")
     while canImprove do
       canImprove = false
       for v <- 0 until g.numberOfVertices if isCrit(bw, v) == 1 do
@@ -60,17 +58,21 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
         for u <- critNeighbors(v) if !foundIt do
           val (cv, ccv) = (isCrit(bw, v), isCritSwapped(bw, v, u))
           val (cu, ccu) = (isCrit(bw, u), isCritSwapped(bw, u, v))
-          println:
-            s"checking v=$v and u=$u with cv=$cv, cu=$cu, c'v=$ccv, c'u=$ccu"
           if ccu <= cu && ccv <= cv && (ccu + ccv) < (cu + cv) then
             val tmp = f(u)
             f(u) = f(v)
             f(v) = tmp
             canImprove = true
             val bwnew = bandwidth
-            assert(bwnew <= bw, s"hc step increased bw from $bw to $bwnew")
+            assert(
+              bwnew <= bw, {
+                println(s"current labelling ${f.mkString("[", ", ", "]")}")
+                s"hc step increased bw from $bw to $bwnew"
+              }
+            )
             bw = bwnew
             foundIt = true
+          end if
         end for
       end for
     end while
@@ -92,10 +94,11 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
   private val stack = mutable.ArrayBuffer.empty[(Int, Array[Int])]
   def stash() = stack += bandwidth -> f.clone()
   def restoreIfBetter() =
-    val newbw = bandwidth
-    val (bw, ff) = stack.remove(stack.size - 1)
-    if newbw > bw then
-      Array.copy(ff, 0, f, 0, f.length)
-      bw
-    else newbw
+    var bestBw = bandwidth
+    while stack.nonEmpty do
+      val (bw, ff) = stack.remove(stack.size - 1)
+      if bw < bestBw then
+        Array.copy(ff, 0, f, 0, f.length)
+        bestBw = bw
+    bestBw
 end NodeCentroidHillClimbing

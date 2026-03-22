@@ -6,6 +6,7 @@ import concurrent.duration.Duration
 import collection.mutable
 
 import core.SimpleGraph, SimpleGraph.*, PerfectChain.*, MatrixTools.*
+import CuthillMcKee as CM
 
 @main def lzero(path: os.Path) =
   val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
@@ -31,49 +32,23 @@ import core.SimpleGraph, SimpleGraph.*, PerfectChain.*, MatrixTools.*
   println(s"${path.baseName};minimum-c;$opt;;")
 end lzero
 
-@main def mlst(path: os.Path) =
+@main def lzero2(path: os.Path, binCapacity: Int) =
   val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
-  println(maxLeafTree(graph))
-  println(bfsSpanningTree(graph, graph.vertices.maxBy(_.degree).id))
+  val mlt = maxLeafTree(graph)
+  val bfst = bfsSpanningTree(graph, graph.vertices.maxBy(_.degree).id)
+  val cm = CM.bruteForceStart(graph)
+  val cmt = CM.spanningTree(graph, cm.start)
 
-@main def lspath(path: os.Path) =
-  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
-  val lspath = longestShortestPath(graph)
-  val forest = mkConnectingForest(graph, lspath)
-  println(s"input: ${graph.show}")
-  println(s"path: <${lspath.mkString(", ")}>")
-  println(s"forest: [${forest.mkString(", ")}]")
-
-  val pseudoWeighted = MatrixTools.withUnitWeights(graph, 1.0)
-  val matrix =
-    MatrixTools.floydWarshallApsp(graph.numberOfVertices, pseudoWeighted)
-  val (value = value, column = from, row = to) = matrix.largestEntry
-  println(s"apsp:\n${matrix.show}")
-  println(s"largest entry ($value) at row=$to (->to) column=$from (-> from)")
-  // PerfectChain.fromLongestShortestPath(graph, binCapacity, lspath, forest)
-end lspath
-
-@main def lzero_mlst(path: os.Path, binCapacity: Int) =
-  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
-  val tree = maxLeafTree(graph)
-  println(s"#leafs: ${{ numberOfLeafs(tree) }}")
+  println(s"bw bfs-tree: ${impliedBandwidth(graph, bfst)}")
+  println(s"bw max-leaf-tree: ${impliedBandwidth(graph, mlt)}")
+  println(s"bw cuthill-mckee-tree: ${impliedBandwidth(graph, cmt)}")
   println:
     val start = System.nanoTime()
-    val res = PerfectChain.fromSpanningTree(graph, binCapacity, tree)
+    val res = PerfectChain.fromSpanningTree(graph, binCapacity, cmt)
     val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
     val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
-    s"${path.baseName};lzero-max-leaf-tree;$binCapacity;${time}s;$solution"
-  val lspath = longestShortestPath(graph)
-  val forest = mkConnectingForest(graph, lspath)
-  println(s"lspath-size: ${{ lspath.size }}")
-  println:
-    val start = System.nanoTime()
-    val res =
-      PerfectChain.fromLongestShortestPath(graph, binCapacity, lspath, forest)
-    val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
-    val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
-    s"${path.baseName};lzero-longest-shortest-path;$binCapacity;${time}s;$solution"
-end lzero_mlst
+    s"${path.baseName};lzero-cm;$binCapacity;${time}s;$solution"
+end lzero2
 
 @main def lzero_lsp(path: os.Path, binCapacity: Int) =
   val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
@@ -101,17 +76,12 @@ object PerfectChain:
     val remaining = mutable.ArrayDeque.from(spanningTree)
     val state = mutable.ArrayDeque.empty[EdgeState]
 
-    val edgeCtr = Array.fill(n * n)(0L)
-    var capCtr = 0L
-    var triagCtr = 0L
-
     // initialize
     bins(n) = 1
     pos(remaining.head.from) = n
 
     while remaining.nonEmpty do
       var edge = remaining.removeHead()
-      edgeCtr(edge.from * n + edge.to) += 1
 
       pos(edge.to) = pos(edge.from) - 1 // edge starts as a left
       bins(pos(edge.to)) += 1
@@ -120,10 +90,9 @@ object PerfectChain:
       // while infeasible do repair
       var knownInfeasible = false
       while knownInfeasible
-        || (bins(pos(edge.to)) > c && { capCtr += 1; true })
+        || (bins(pos(edge.to)) > c)
         || (graph(edge.to).neighbors.exists: w =>
-          pos(w) != -1 && (pos(edge.to) - pos(w)).abs >= 2
-            && { triagCtr += 1; true })
+          pos(w) != -1 && (pos(edge.to) - pos(w)).abs >= 2)
       do
         knownInfeasible = false
         bins(pos(edge.to)) -= 1
@@ -139,16 +108,13 @@ object PerfectChain:
           case Action.Join => // edge gets removed
             pos(edge.to) = -1
             state.removeHead()
-            if state.isEmpty then
-              printCtrs(n, edgeCtr, spanningTree, capCtr, triagCtr)
-              return None
+            if state.isEmpty then return None
             edge +=: remaining
             edge = state.head.edge
             knownInfeasible = true
         end match
       end while
     end while
-    printCtrs(n, edgeCtr, spanningTree, capCtr, triagCtr)
     Some(pos)
   end fromSpanningTree
 
@@ -344,4 +310,10 @@ object PerfectChain:
         queue += v
     result.toIndexedSeq
   end mkConnectingForest
+
+  def impliedBandwidth(g: SimpleGraph, st: IndexedSeq[Edge]) =
+    val order =
+      val Edge(first, _) = st.head
+      first +: st.map(_.to)
+    bandwidth(g, order)
 end PerfectChain
