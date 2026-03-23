@@ -42,12 +42,21 @@ end lzero
   println(s"bw bfs-tree: ${impliedBandwidth(graph, bfst)}")
   println(s"bw max-leaf-tree: ${impliedBandwidth(graph, mlt)}")
   println(s"bw cuthill-mckee-tree: ${impliedBandwidth(graph, cmt)}")
-  println:
-    val start = System.nanoTime()
-    val res = PerfectChain.fromSpanningTree(graph, binCapacity, cmt)
-    val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
-    val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
-    s"${path.baseName};lzero-cm;$binCapacity;${time}s;$solution"
+  for init <- Seq("bfs", "mlt", "cm"); rev <- Seq(false, true) do
+    println:
+      val start = System.nanoTime()
+      val tree = init match
+        case "bfs" => bfst
+        case "mlt" => mlt
+        case "cm"  => cmt
+      val res =
+        if rev then PerfectChain.fromSpanningTree2(graph, binCapacity, tree)
+        else PerfectChain.fromSpanningTree(graph, binCapacity, tree)
+      val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
+      val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
+      val revMarker = if rev then "-rev" else ""
+      s"${path.baseName};lzero-$init$revMarker;$binCapacity;${time}s;$solution"
+  end for
 end lzero2
 
 @main def lzero_lsp(path: os.Path, binCapacity: Int) =
@@ -118,19 +127,58 @@ object PerfectChain:
     Some(pos)
   end fromSpanningTree
 
-  private def printCtrs(
-      n: Int,
-      edgeCtr: Array[Long],
-      tree: Seq[Edge],
-      capCtr: Long,
-      triagCtr: Long
-  ) =
-    println(f"prunings after infeasible triangles: $triagCtr%,d")
-    println(f"prunings after overfull buckets: $capCtr%,d")
-    println("number of dequeue operations per edge:")
-    for Edge(from, to) <- tree do
-      println(f"$from%d -> $to%d: ${edgeCtr(from * n + to)}%,d")
-  end printCtrs
+  def fromSpanningTree2(
+      graph: SimpleGraph,
+      c: Int,
+      spanningTree: Seq[Edge]
+  ): Option[Array[Int]] =
+    val n = graph.numberOfVertices
+    val bins = Array.fill(2 * n)(0)
+    val pos = Array.fill(n)(-1)
+    val remaining = mutable.ArrayDeque.from(spanningTree)
+    val state = mutable.ArrayDeque.empty[EdgeState]
+
+    // initialize
+    bins(n) = 1
+    pos(remaining.head.from) = n
+
+    while remaining.nonEmpty do
+      var edge = remaining.removeHead()
+
+      pos(edge.to) = pos(edge.from) // edge starts as a join
+      bins(pos(edge.to)) += 1
+      EdgeState(Action.Join, edge) +=: state
+
+      // while infeasible do repair
+      var knownInfeasible = false
+      while knownInfeasible
+        || (bins(pos(edge.to)) > c)
+        || (graph(edge.to).neighbors.exists: w =>
+          pos(w) != -1 && (pos(edge.to) - pos(w)).abs >= 2)
+      do
+        knownInfeasible = false
+        bins(pos(edge.to)) -= 1
+        state.head.action match
+          case Action.Join => // edge becomes a left
+            pos(edge.to) = pos(edge.from) - 1
+            bins(pos(edge.to)) += 1
+            state.head.action = Action.Left
+          case Action.Left => // edge becomes a right
+            pos(edge.to) = pos(edge.from) + 1
+            bins(pos(edge.to)) += 1
+            state.head.action = Action.Right
+          case Action.Right => // edge becomes a join
+            pos(edge.to) = -1
+            state.removeHead()
+            if state.isEmpty then return None
+            edge +=: remaining
+            edge = state.head.edge
+            knownInfeasible = true
+        end match
+      end while
+    end while
+    Some(pos)
+  end fromSpanningTree2
 
   def fromLongestShortestPath(
       graph: SimpleGraph,

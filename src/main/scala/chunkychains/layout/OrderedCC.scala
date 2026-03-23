@@ -29,6 +29,7 @@ private def mkResultLine(
     filename: String,
     graph: SimpleGraph,
     mode: String,
+    bw: Int,
     binSize: Int,
     obj: Double,
     order: IndexedSeq[Int],
@@ -39,13 +40,13 @@ private def mkResultLine(
     i += size
     order.slice(i - size, i).mkString(",")
   ).mkString("|")
-  s"$filename;${graph.numberOfVertices};${graph.numberOfEdges};$mode;$binSize;$obj;$bins"
+  s"$filename;${graph.numberOfVertices};${graph.numberOfEdges};$mode;$bw;$binSize;$obj;$bins"
 end mkResultLine
 
 @main def heuristic(inPath: os.Path) =
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
-  val results = mutable.ArrayBuffer("file;n;m;mode;c;obj;bins")
+  val results = mutable.ArrayBuffer("file;n;m;mode;bw;c;obj;bins")
 
   for
     gml <- os.list(inPath).filter(_.ext == "gml");
@@ -54,19 +55,19 @@ end mkResultLine
     _ =
       println:
         s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges}"
-    cMin = graph.vertices.map(_.degree).max / 3 + 1
-    cMax = graph.numberOfVertices + 1 / 2
+    binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
+    // cMin = graph.vertices.map(_.degree).max / 3 + 1
+    // cMax = graph.numberOfVertices + 1 / 2
     (mode, ord) <- Seq(
       "bfs" -> bfsOrder(graph),
       "pca" -> pcaOrder(graph),
-      "cm" -> CuthillMcKee.bruteForceStart(graph).order
+      "cm" -> CuthillMcKee.bruteForceStart(graph).order,
+      "nchc" -> NodeCentroidHillClimbing(graph).run().order.toIndexedSeq
     )
-    binSize <- LazyList
-      .iterate(cMin)(x => x + (x * x + 500) / 501)
-      .takeWhile(_ <= cMax)
   do
+    val bw = bandwidth(graph, ord)
     val (objVal = obj, bins = bins) = OrderedCC(graph, binSize, ord)
-    results += mkResultLine(name, graph, mode, binSize, obj, ord, bins)
+    results += mkResultLine(name, graph, mode, bw, binSize, obj, ord, bins)
   end for
 
   os.write.over(
