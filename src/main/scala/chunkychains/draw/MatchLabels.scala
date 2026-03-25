@@ -2,6 +2,11 @@ package chunkychains.draw
 
 object MatchLabels:
   def leastSquares(candidates: IndexedSeq[Double], targets: Seq[Double]) =
+    if candidates.size < targets.size then sys.error("not enough candidates")
+    else if targets.isEmpty then IndexedSeq.empty
+    else ls(candidates, targets)
+
+  private def ls(candidates: IndexedSeq[Double], targets: Seq[Double]) =
     val n = candidates.size
     val t = Array.fill(targets.size, n)(Double.PositiveInfinity)
     val first = targets.head
@@ -19,5 +24,5 @@ object MatchLabels:
       res(i) = j
 
     res.toIndexedSeq
-  end leastSquares
+  end ls
 end MatchLabels

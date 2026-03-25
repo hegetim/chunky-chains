@@ -28,6 +28,11 @@ object MatrixTools:
     dist
   end floydWarshallApsp
 
+  def diameter(g: SimpleGraph) = floydWarshallApsp(
+    g.numberOfVertices,
+    withUnitWeights(g, 1)
+  ).largestEntry.value
+
   extension (data: RealMatrix)
     def apply(col: Int, row: Int) = data.getEntry(row, col)
     def update(col: Int, row: Int, newVal: Double) =

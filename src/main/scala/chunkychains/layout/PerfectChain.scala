@@ -14,10 +14,7 @@ import CuthillMcKee as CM
   val lspath = longestShortestPath(graph)
   val forest = mkConnectingForest(graph, lspath)
 
-  val cMin = graph.vertices.map(_.degree).max / 3 + 1
-  val cMax = graph.numberOfVertices + 1 / 2
-
-  val opt = binSearch(cMin, cMax): binCapacity =>
+  val opt = binSearch(cMin(graph), cMax(graph)): binCapacity =>
     val start = System.nanoTime()
     val res =
       PerfectChain.fromLongestShortestPath(graph, binCapacity, lspath, forest)
@@ -74,6 +71,10 @@ end lzero2
 end lzero_lsp
 
 object PerfectChain:
+  def cMin(g: SimpleGraph) = g.vertices.map(_.degree).max / 3 + 1
+  def cMax(g: SimpleGraph) = g.numberOfVertices + 1 / 2
+    `min` (g.numberOfVertices / MatrixTools.diameter(g)).ceil.toInt
+
   def fromSpanningTree(
       graph: SimpleGraph,
       c: Int,

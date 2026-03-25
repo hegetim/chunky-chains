@@ -151,7 +151,7 @@ class BiLinearDrawing(config: Config)(
     edgeArcs.toSeq ++ vertexLabels ++ vertexMarkers
   end mkFragments
 
-  def mkSvg = SvgUtils.mkSvg(mkFragments, Vec2D(10, 10), cls.styleSheetText)
+  def mkSvg = SvgUtils.mkSvg(mkFragments, Vec2D(10, 10), ???)
 end BiLinearDrawing
 
 object BiLinearDrawing:

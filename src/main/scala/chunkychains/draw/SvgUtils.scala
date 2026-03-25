@@ -6,14 +6,16 @@ import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
   scalatags.Text.styles as css, scalatags.Text.TypedTag
 
 object SvgUtils:
-  def mkSvg(frags: Seq[SvgFrag], padding: Vec2D, styles: String) =
+
+  // todo handle style's svg classes
+  def mkSvg(frags: Seq[SvgFrag], padding: Vec2D, styles: Styled.Styles) =
     val (center = center, span = span) = SvgFrag.bbox(frags)
     val tl = center - span - padding
     val wh = 2 * (span + padding)
     svg(
       attr("xmlns") := "http://www.w3.org/2000/svg",
       viewBox := s"${tl.x} ${tl.y} ${wh.x} ${wh.y}",
-      tag("style")(styles),
+      tag("style")(styles.styleSheetText),
       defs(
         marker(
           id := "arrow-extra",
@@ -48,9 +50,25 @@ object SvgUtils:
           )
         )
       ),
+      styles.svgClasses,
       frags.map(_.frag)
     )
   end mkSvg
+
+  case class FontSettings(
+      size: Double,
+      lineHeight: Double,
+      baselineRatio: Double,
+      letterAspectRatio: Double
+  )
+
+  object FontSettings:
+    val defaults = FontSettings(
+      size = 11,
+      lineHeight = 1.2,
+      baselineRatio = 0.15,
+      letterAspectRatio = 0.61
+    )
 end SvgUtils
 
 case class SvgFrag(frag: TypedTag[String], bbCenter: Vec2D, bbSpan: Vec2D)
@@ -80,37 +98,6 @@ object SvgFrag:
           f.bbCenter + f.bbSpan.flipY
         )
 end SvgFrag
-
-class PearlChainStyles(config: PearlChainDrawing.Config) extends StyleSheet:
-  initStyleSheet()
-
-  override def customSheetName: Option[String] = Some("pearl-chain")
-
-  val `vertex-label` = cls(
-    css.fontSize := config.labelFontSize,
-    css.fontFamily := "sans-serif",
-    css.css("fill") := config.labelStroke
-  )
-
-  val `long-edge-label` = cls(
-    css.fontSize := config.labelFontSize * 0.85,
-    css.fontFamily := "sans-serif",
-    css.css("fill") := config.labelStroke,
-    css.textDecoration.underline
-  )
-
-  val `node-arc` = cls(
-    css.css("stroke") := config.nodeStroke,
-    css.css("stroke-width") := config.nodeStrokeWidth,
-    css.css("fill") := "none"
-  )
-
-  val `edge-arc` = cls(
-    css.css("stroke") := config.edgeStroke,
-    css.css("stroke-width") := config.edgeStrokeWidth,
-    css.css("fill") := "none"
-  )
-end PearlChainStyles
 
 class BiLinearStyles(config: BiLinearDrawing.Config) extends StyleSheet:
   initStyleSheet()
