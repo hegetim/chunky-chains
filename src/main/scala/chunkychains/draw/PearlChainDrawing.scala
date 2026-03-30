@@ -326,10 +326,10 @@ object PearlChainDrawing:
         emb: PearlChainEmbedding,
         vertexLabels: IndexedSeq[String]
     ): PearlChainDrawing =
-      PearlChainDrawing(
-        cfg,
-        PearlChainStyles.defaultDark(emb.numberOfVertices, cfg)
-      )(emb, vertexLabels)
+      PearlChainDrawing(cfg, PearlChainStyles.defaultDark(cfg))(
+        emb,
+        vertexLabels
+      )
 
     def apply(
         f: Config => Config,

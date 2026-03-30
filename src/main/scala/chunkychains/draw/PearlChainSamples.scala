@@ -115,4 +115,15 @@ object PearlChainSamples:
       os.pwd / "pearl-chain_aconet.svg",
       draw(aconet, aconetLabels).toString
     )
+    os.write.over(
+      os.pwd / "pearl-chain_aconet_some-path.svg",
+      PearlChainDrawing
+        .withDefaults(
+          identity,
+          PearlChainStyles.highlightPath(Seq(5, 10, 7, 0, 4, 14, 3), _)
+        )(aconet, aconetLabels)
+        .mkSvg
+        .toString
+    )
+  end drawPearlChainSamples
 end PearlChainSamples
