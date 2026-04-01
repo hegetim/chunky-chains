@@ -142,10 +142,10 @@ object PearlChainSamples:
 
   @main def drawPearlChainFromFile(file: os.Path, c: Int) =
     val (graph, attrs) = GraphIO.readGml(file.toIO)
-    // val labels =
-    //   val res = Array.fill(graph.numberOfVertices)("")
-    //   attrs.foreach((v, attr) => res(v) = attr.label)
-    //   res
+    val labels =
+      val res = Array.fill(graph.numberOfVertices)("")
+      attrs.foreach((v, attr) => res(v) = attr.label)
+      res
     val order = NodeCentroidHillClimbing(graph).run().order
     val (binSizes = binSizes) = OrderedCC(graph, c, order)
     println(binSizes.mkString("binSizes=[", ", ", "]"))
@@ -156,7 +156,7 @@ object PearlChainSamples:
     val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
     os.write.over(
       os.pwd / s"${file.baseName}.svg",
-      draw(emb, enumerateLabels(emb)).toString
+      draw(emb, labels).toString
     )
   end drawPearlChainFromFile
 

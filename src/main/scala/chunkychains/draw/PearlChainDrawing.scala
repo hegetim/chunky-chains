@@ -39,6 +39,8 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     rmax max (emb.bottom.size * edgeGap) / (2 * pi - alpha)
   end radius
   private val r2 = radius * radius
+  private val gateHeight = radius * cos(alpha / 2)
+  private val gateWidth = 2 * sqrt(r2 - gateHeight * gateHeight)
 
   private def nodeArc(vtx: Int, fromPhi: Double, toPhi: Double, center: Vec2D) =
     def from = fromPolar(radius, fromPhi + nodeGap / (2 * radius)).flipY
@@ -102,13 +104,18 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     )
   end interClusterEdge
 
+  // todo: allow small x coordinate for top/bottom clusters
+  private def clampLabelX(y: Double) =
+    val x = sqrt(r2 - y * y)
+    if x.isNaN || x < gateWidth / 2 then gateWidth / 2 else x
+
   private val baselineOffset = labelFont.size * (labelFont.baselineRatio - 0.5)
   private def placeLabel(side: LR, y: Double, tpe: LT, len: Int) =
     val yy = y + labelFont.size / 2 * -signum(y)
     val dx = tpe match
       case LT.Vertex(_)   => labelDisplacement
       case LT.LongEdge(_) => 3 * labelDisplacement + 10 // * edgeStrokeWidth
-    val xx = sqrt(r2 - yy * yy) + dx
+    val xx = clampLabelX(yy) + dx
     val ref = side match
       case LR.Left  => Vec2D(-xx, y - baselineOffset)
       case LR.Right => Vec2D(xx, y - baselineOffset)
@@ -120,12 +127,12 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
   end placeLabel
 
   private def targetTriple(t: LabelTarget) =
-    (t, fromPolar(radius, t.phi).flipY.y * labelExcentricity, t.tpe)
+    (t, fromPolar(radius + labelDisplacement, t.phi).flipY.y, t.tpe)
 
   private def leaderPathDef(phi: Double, center: Vec2D, y: Double, side: LR) =
     val from = fromPolar(radius, phi).flipY
     val yy = y + labelFont.size / 2 * -signum(y)
-    val xx = sqrt(r2 - yy * yy) + 1.5 * labelDisplacement
+    val xx = clampLabelX(yy) + 1.5 * labelDisplacement
     val (mid, to) = side match
       case LR.Left  => Vec2D(-xx, y) -> Vec2D(-xx - labelDisplacement, y)
       case LR.Right => Vec2D(xx, y) -> Vec2D(xx + labelDisplacement, y)
@@ -137,9 +144,8 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     val ldrs = mutable.ArrayBuffer.empty[SvgFrag]
     val (groupSorted, yTargets, _) =
       targets.map(targetTriple).sortBy(_.tail).unzip3
-    val ys = MatchLabels
-      .leastSquares(labelCandidates, yTargets)
-      .map(labelCandidates(_))
+    val delta = labelFont.lineHeight * labelFont.size
+    val ys = MatchLabels.poolAdjacentViolators(yTargets, delta)
     for (t @ LabelTarget(phi, s, tpe), yy) <- groupSorted zip ys do
       val (ref, bbc, bbs) = placeLabel(t.side, yy, tpe, s.length)
       lbls += SvgFrag(
@@ -230,9 +236,6 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
       leaderFrags ++= ld
     end handleGroup
 
-    val gateHeight = radius * cos(alpha / 2)
-    val gateWidth = 2 * sqrt(r2 - gateHeight * gateHeight)
-
     def handleGate(cid: Int) =
       val edges = emb.edgesToNextOrdered(cid)
       val k = edges.size + 1
@@ -259,15 +262,15 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     leaderFrags.toSeq ++ edgeArcs ++ nodeArcs ++ labelFrags
   end mkFragments
 
-  val labelCandidates =
-    val d = labelFont.lineHeight * labelFont.size
-    val res = mutable.ArrayBuffer(0.0)
-    var y = d
-    while y < radius do
-      res += y
-      res += -y
-      y += d
-    res.sortInPlace().toIndexedSeq
+  // val labelCandidates =
+  //   val d = labelFont.lineHeight * labelFont.size
+  //   val res = mutable.ArrayBuffer(0.0)
+  //   var y = d
+  //   while y < radius do
+  //     res += y
+  //     res += -y
+  //     y += d
+  //   res.sortInPlace().toIndexedSeq
 
   def mkSvg = SvgUtils.mkSvg(mkFragments, Vec2D(10, 10), css)
 end PearlChainDrawing

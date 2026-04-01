@@ -22,7 +22,7 @@ class ConGreedy(g: ClusterGraph):
       prev = right ++ left
     val (left = bottomLeft, right = bottomRight) =
       orderCluster(cid = g.numberOfClusters - 1, prev)
-    val (top, bottom) = (topRight ++ topLeft, bottomRight ++ bottomLeft)
+    val (top, bottom) = (topRight ++ topLeft, bottomLeft ++ bottomRight)
     println(s"Crossings: $CROSSINGS_GLOBAL_DEBUG")
     draw.PearlChainEmbedding(g, top, bottom, interBuf.toIndexedSeq, Seq.empty)
   end mkPCEmbedding
@@ -32,22 +32,23 @@ class ConGreedy(g: ClusterGraph):
     var crossings = 0
 
     while state.notAllPlaced do
-      val marks = state.initMarks
       val v = state.popUnplaced()
+      val marks = state.initMarks(v.id)
       println:
         s"[DEBUG] handling unplaced vertex ${v.id} (+:${v.placed} -:${v.unplaced})"
       for
         u <- state.placedNeighbors(v.id)
         (x, y) <- state.closedEdges if x != u && y != u
+        (px, pu, py) = (state.pos(x), state.pos(u), state.pos(y))
+        if px != pu && py != pu
       do
-        val (px, pu, py) = (state.pos(x), state.pos(u), state.pos(y))
         val (pmin, pmax) = (px min py, px max py)
         val po = prev.size
         println:
           s"[DEBUG] closed edge $x -> $y (@$px, @$py) placed vertex $u @$pu po=$po"
         if pmin < pu && pu < pmax then
           for i <- pmax - po + 1 until marks.length do marks(i) += 1.0
-          for i <- 0 until pmin - po do marks(i) += 1.0
+          for i <- 0 to pmin - po do marks(i) += 1.0
         else for i <- (pmin - po + 1 max 0) to pmax - po do marks(i) += 1.0
       end for
       println(s"[DEBUG] marks: ${marks.mkString(",")}")
@@ -100,7 +101,7 @@ object ConGreedy:
       prev.zipWithIndex.foreach((v, i) => res(v) = i)
       res
 
-    def initMarks =
+    def initMarks(v: Int) =
       val i = res.indexOf(n)
       val marks = Array.fill(res.size + 1)(0.0)
       if i >= 0 then
@@ -108,6 +109,13 @@ object ConGreedy:
         val degSumR = res.drop(i + 1).map(g(_).degree).sum
         for j <- if degSumL > degSumR then 0 to i else i + 1 to res.size do
           marks(j) = 0.5
+      else if v == n then
+        val degSum = res.map(g(_).degree).sum
+        var d = 0
+        for j <- 0 to res.size do
+          marks(j) = (d - degSum / 2.0).abs / (degSum + 1)
+          if j < res.size then d += g(res(j)).degree
+      end if
       println(s"[DEBUG] marks initialized as ${marks.mkString(",")}")
       marks
     end initMarks
