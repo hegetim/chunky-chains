@@ -1,6 +1,7 @@
 package chunkychains.draw
 
 import chunkychains.core.{ClusterGraph, SimpleGraph}, SimpleGraph.{Edge, Vertex}
+import chunkychains.layout.ConGreedy
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.{attr => _, *},
   scalatags.Text.svgAttrs.*
 
@@ -59,12 +60,16 @@ object PearlChainSamples:
       Vertex(22, Seq(7, 13))
     )
 
+  val aconetClusters = ClusterGraph(
+    base = aconetBase,
+    vtx2cluster = IndexedSeq(3, 2, 5, 5, 3, 0, 2, 2, 0, 0, 1, 1, 1, 4, 4, 2, 1,
+      3, 4, 4, 5, 5, 3)
+  )
+
+  val aconetLongEdges = Seq(Edge(2, 7), Edge(4, 10), Edge(7, 20))
+
   val aconet = PearlChainEmbedding(
-    base = ClusterGraph(
-      base = aconetBase,
-      vtx2cluster = IndexedSeq(3, 2, 5, 5, 3, 0, 2, 2, 0, 0, 1, 1, 1, 4, 4, 2,
-        1, 3, 4, 4, 5, 5, 3)
-    ),
+    base = aconetClusters,
     top = IndexedSeq(9, 8, 5),
     bottom = IndexedSeq(21, 20, 3, 2),
     intermediate = IndexedSeq(
@@ -73,8 +78,11 @@ object PearlChainSamples:
       (left = IndexedSeq(0, 17), right = IndexedSeq(22, 4)),
       (left = IndexedSeq(18, 19), right = IndexedSeq(14, 13))
     ),
-    longEdges = Seq(Edge(2, 7), Edge(4, 10), Edge(7, 20))
+    longEdges = aconetLongEdges
   )
+
+  def aconetConGreedy =
+    ConGreedy(aconetClusters).mkPCEmbedding.copy(longEdges = aconetLongEdges)
 
   val aconetLabels = IndexedSeq(
     "Eisenstadt",
@@ -124,6 +132,10 @@ object PearlChainSamples:
         )(aconet, aconetLabels)
         .mkSvg
         .toString
+    )
+    os.write.over(
+      os.pwd / "pearl-chain_aconet_congreedy.svg",
+      draw(aconetConGreedy, aconetLabels).toString
     )
   end drawPearlChainSamples
 end PearlChainSamples
