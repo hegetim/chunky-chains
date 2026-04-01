@@ -73,7 +73,7 @@ end lzero_lsp
 object PerfectChain:
   def cMin(g: SimpleGraph) = g.vertices.map(_.degree).max / 3 + 1
   def cMax(g: SimpleGraph) = g.numberOfVertices + 1 / 2
-    `min` (g.numberOfVertices / MatrixTools.diameter(g)).ceil.toInt
+    `min` (g.numberOfVertices / MatrixTools.diameter(g) + 1).ceil.toInt
 
   def fromSpanningTree(
       graph: SimpleGraph,

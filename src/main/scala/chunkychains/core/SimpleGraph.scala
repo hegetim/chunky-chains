@@ -51,6 +51,7 @@ object SimpleGraph:
     def withNoDisconnectedGraph = copy(noDisconnectedGraph = true)
 
   val noChecks = Options(false, false, false)
+  val options = noChecks
   val allChecks = Options(true, true, true)
 
   def apply(vertices: IndexedSeq[Vertex]) = new SimpleGraph(vertices, allChecks)

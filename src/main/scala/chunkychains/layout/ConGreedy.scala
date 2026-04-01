@@ -7,8 +7,10 @@ import ConGreedy.*
 import collection.mutable, collection.BitSet
 
 class ConGreedy(g: ClusterGraph):
+  var CROSSINGS_GLOBAL_DEBUG = 0
 
   def mkPCEmbedding =
+    CROSSINGS_GLOBAL_DEBUG = 0
     val (left = topLeft, right = topRight) =
       orderCluster(cid = 0, prev = IndexedSeq.empty)
     val interBuf =
@@ -21,6 +23,7 @@ class ConGreedy(g: ClusterGraph):
     val (left = bottomLeft, right = bottomRight) =
       orderCluster(cid = g.numberOfClusters - 1, prev)
     val (top, bottom) = (topRight ++ topLeft, bottomRight ++ bottomLeft)
+    println(s"Crossings: $CROSSINGS_GLOBAL_DEBUG")
     draw.PearlChainEmbedding(g, top, bottom, interBuf.toIndexedSeq, Seq.empty)
   end mkPCEmbedding
 
@@ -29,12 +32,12 @@ class ConGreedy(g: ClusterGraph):
     var crossings = 0
 
     while state.notAllPlaced do
-      val marks = Array.fill(state.res.size + 1)(0)
+      val marks = state.initMarks
       val v = state.popUnplaced()
       println:
         s"[DEBUG] handling unplaced vertex ${v.id} (+:${v.placed} -:${v.unplaced})"
       for
-        u <- state.unplacedNeighbors(v.id)
+        u <- state.placedNeighbors(v.id)
         (x, y) <- state.closedEdges if x != u && y != u
       do
         val (px, pu, py) = (state.pos(x), state.pos(u), state.pos(y))
@@ -43,18 +46,19 @@ class ConGreedy(g: ClusterGraph):
         println:
           s"[DEBUG] closed edge $x -> $y (@$px, @$py) placed vertex $u @$pu po=$po"
         if pmin < pu && pu < pmax then
-          for i <- pmax - po + 1 until marks.length do marks(i) += 1
-          for i <- 0 until pmin - po do marks(i) += 1
-        else for i <- (pmin - po + 1 max 0) to pmax - po do marks(i) += 1
+          for i <- pmax - po + 1 until marks.length do marks(i) += 1.0
+          for i <- 0 until pmin - po do marks(i) += 1.0
+        else for i <- (pmin - po + 1 max 0) to pmax - po do marks(i) += 1.0
       end for
-      // todo secondary objective (place towards center)
+      println(s"[DEBUG] marks: ${marks.mkString(",")}")
       val (cx, i) = marks.zipWithIndex.min
       println(s"[DEBUG] placing ${v.id} at $i")
       state.place(v.id, i)
-      crossings += cx
+      crossings += cx.toInt
     end while
 
     val (l, r) = state.res.splitAt(state.res.indexOf(g.numberOfVertices))
+    CROSSINGS_GLOBAL_DEBUG += crossings
     (left = l.toIndexedSeq, crossings = crossings, right = r.tail.toIndexedSeq)
   end orderCluster
 end ConGreedy
@@ -96,6 +100,20 @@ object ConGreedy:
       prev.zipWithIndex.foreach((v, i) => res(v) = i)
       res
 
+    def initMarks =
+      val i = res.indexOf(n)
+      val marks = Array.fill(res.size + 1)(0.0)
+      if i >= 0 then
+        val degSumL = res.take(i).map(g(_).degree).sum
+        val degSumR = res.drop(i + 1).map(g(_).degree).sum
+        for j <- if degSumL > degSumR then 0 to i else i + 1 to res.size do
+          marks(j) = 0.5
+      println(s"[DEBUG] marks initialized as ${marks.mkString(",")}")
+      marks
+    end initMarks
+
+    def initMarks0 = Array.fill(res.size + 1)(0.0)
+
     def notAllPlaced = unplaced.nonEmpty
 
     def popUnplaced() =
@@ -106,7 +124,17 @@ object ConGreedy:
       edgesToNextCluster.map(e => if nextCluster(e.to) then e.from else e.to)
     else g(v).neighbors
 
-    def unplacedNeighbors(v: Int) = safeNeighbors(v).filter(placed(_))
+    def placedNeighbors(v: Int) =
+      val res =
+        if v == n then
+          edgesToNextCluster
+            .map(e => if nextCluster(e.to) then e.from else e.to)
+            .filter(placed(_))
+        else
+          g(v).neighbors.filter(u => placed(u) || nextCluster(u) && placed(n))
+      println(res.mkString("[DEBUG] placed neighbors: ", ", ", ""))
+      res
+    end placedNeighbors
 
     def closedEdges = closed.map(fromId)
 

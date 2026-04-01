@@ -21,8 +21,16 @@ import chunkychains.layout.MatrixTools
   val (order = cmo, bandwidth = cmb) = CuthillMcKee.bruteForceStart(graph)
   println(s"cm bw=$cmb")
 
-  val nchco = NodeCentroidHillClimbing(graph).run().order
-  println(s"nchc bw=${bandwidth(graph, nchco)}")
+  val (order = nchco, bw = nchcbw) = NodeCentroidHillClimbing(graph).run()
+  println(s"nchc bw=$nchcbw")
+
+  println(s"\nn=${graph.numberOfVertices} m=${graph.numberOfEdges}")
+  for c <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph) do
+    println(s"c=$c bfs:  ${OrderedCC(graph, c, bfso).objVal}")
+    println(s"c=$c pca:  ${OrderedCC(graph, c, pcao).objVal}")
+    println(s"c=$c cmk:  ${OrderedCC(graph, c, cmo).objVal}")
+    println(s"c=$c nchc: ${OrderedCC(graph, c, nchco).objVal}")
+
 end orderedCCTest
 
 private def mkResultLine(
@@ -66,8 +74,8 @@ end mkResultLine
     )
   do
     val bw = bandwidth(graph, ord)
-    val (objVal = obj, bins = bins) = OrderedCC(graph, binSize, ord)
-    results += mkResultLine(name, graph, mode, bw, binSize, obj, ord, bins)
+    val (objVal = obj, binSizes = binSizes) = OrderedCC(graph, binSize, ord)
+    results += mkResultLine(name, graph, mode, bw, binSize, obj, ord, binSizes)
   end for
 
   os.write.over(
@@ -112,7 +120,7 @@ object OrderedCC:
       k = j
       j = B(i)(k)
       bins += k + 1
-    (objVal = res, bins = bins.reverse.toIndexedSeq)
+    (objVal = res, binSizes = bins.reverse.toIndexedSeq)
   end apply
 
   def bfsOrder(graph: SimpleGraph) =
@@ -133,4 +141,11 @@ object OrderedCC:
     val firstVector = ed.getV.getColumnVector(firstIndex)
     m.operate(firstVector)
 
+  def mkBuckets(order: IndexedSeq[Int], binSizes: IndexedSeq[Int]) =
+    val res = Array.fill(order.size)(-1)
+    var i = 0
+    for (size, cid) <- binSizes.zipWithIndex do
+      i += size
+      for v <- order.slice(i - size, i) do res(v) = cid
+    res
 end OrderedCC

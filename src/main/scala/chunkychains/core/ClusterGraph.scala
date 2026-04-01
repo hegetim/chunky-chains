@@ -34,4 +34,26 @@ class ClusterGraph(base: SimpleGraph, vtx2cluster: IndexedSeq[Int]):
   def cluster(vtx: Int) = vtx2cluster(vtx)
   def verticesInCluster(cluster: Int) = clusters(cluster)
   def asClusterEdge(edge: Edge) = Edge(cluster(edge.from), cluster(edge.to))
+
+  def hasLongEdges =
+    edges.exists(e => (cluster(e.from) - cluster(e.to)).abs > 1)
+
+  private[ClusterGraph] def rawMapping = vtx2cluster
+end ClusterGraph
+
+object ClusterGraph:
+  def fromBuckets(g: SimpleGraph, buckets: IndexedSeq[Int]) =
+    val min = buckets.min
+    ClusterGraph(g, buckets.map(_ - min))
+
+  def stripLongEdges(g: ClusterGraph) =
+    if g.hasLongEdges then
+      val buf = GraphBuffer.empty
+      val edges = mutable.ArrayBuffer.empty[Edge]
+      for e @ Edge(u, v) <- g.edges do
+        if (g.cluster(u) - g.cluster(v)).abs < 2 then buf += e
+        else edges += e
+      val simple = buf.mkGraphUnsafe(SimpleGraph.options.withNoMultiEdges)
+      (graph = ClusterGraph(simple, g.rawMapping), longEdges = edges.toSeq)
+    else (graph = g, longEdges = Seq.empty)
 end ClusterGraph
