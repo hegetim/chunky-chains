@@ -16,6 +16,8 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
 
   def bandwidth = g.edges.map(e => (f(e.from) - f(e.to)).abs).max
 
+  def coloring = f.toIndexedSeq
+
   def nodeCentroids() =
     val bw = bandwidth
     if bw < bestBw then stash()
@@ -64,12 +66,7 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
             f(v) = tmp
             canImprove = true
             val bwnew = bandwidth
-            assert(
-              bwnew <= bw, {
-                println(s"current labelling ${f.mkString("[", ", ", "]")}")
-                s"hc step increased bw from $bw to $bwnew"
-              }
-            )
+            assert(bwnew <= bw, s"hc step increased bw from $bw to $bwnew")
             bw = bwnew
             foundIt = true
           end if

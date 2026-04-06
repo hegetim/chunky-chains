@@ -124,6 +124,16 @@ object SimpleGraph:
 
     def ++=(es: Seq[Edge]) = es.foreach(this += _)
 
+    def removeEdge(from: Int, to: Int) = this -= Edge(from, to)
+
+    def -=(e: Edge) =
+      val out = halfEdges.indexOf(e)
+      val in = halfEdges.indexOf(e.flipped)
+      if out >= 0 then halfEdges.remove(out)
+      if in >= 0 then halfEdges.remove(in)
+
+    def --=(es: Seq[Edge]) = es.foreach(this -= _)
+
     private def mkVertices =
       halfEdges.sortInPlace()
       var i = 0
