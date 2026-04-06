@@ -105,41 +105,47 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
   end interClusterEdge
 
   // todo: allow small x coordinate for top/bottom clusters
-  private def clampLabelX(y: Double) =
+  private def clampLabelX(y: Double, isTerminal: Boolean) =
     val x = sqrt(r2 - y * y)
-    if x.isNaN || x < gateWidth / 2 then gateWidth / 2 else x
+    val xmin = if isTerminal then 0 else gateWidth / 2
+    if x.isNaN || x < xmin then xmin else x
 
   private val baselineOffset = labelFont.size * (labelFont.baselineRatio - 0.5)
-  private def placeLabel(side: LR, y: Double, tpe: LT, len: Int) =
-    val yy = y + labelFont.size / 2 * -signum(y)
-    val dx = tpe match
-      case LT.Vertex(_)   => labelDisplacement
-      case LT.LongEdge(_) => 3 * labelDisplacement + 10 // * edgeStrokeWidth
-    val xx = clampLabelX(yy) + dx
-    val ref = side match
-      case LR.Left  => Vec2D(-xx, y - baselineOffset)
-      case LR.Right => Vec2D(xx, y - baselineOffset)
-    val w = labelFont.letterAspectRatio * len * labelFont.size
-    val bb = side match
-      case LR.Left  => Vec2D(-xx - w / 2, y) -> Vec2D(w / 2, labelFont.size / 2)
-      case LR.Right => Vec2D(xx + w / 2, y) -> Vec2D(w / 2, labelFont.size / 2)
-    ref *: bb
-  end placeLabel
 
   private def targetTriple(t: LabelTarget) =
     (t, fromPolar(radius + labelDisplacement, t.phi).flipY.y, t.tpe)
 
-  private def leaderPathDef(phi: Double, center: Vec2D, y: Double, side: LR) =
-    val from = fromPolar(radius, phi).flipY
-    val yy = y + labelFont.size / 2 * -signum(y)
-    val xx = clampLabelX(yy) + 1.5 * labelDisplacement
-    val (mid, to) = side match
-      case LR.Left  => Vec2D(-xx, y) -> Vec2D(-xx - labelDisplacement, y)
-      case LR.Right => Vec2D(xx, y) -> Vec2D(xx + labelDisplacement, y)
-    s"M ${from + center} L ${mid + center} L ${to + center}"
-  end leaderPathDef
+  def labelGroup(targets: Seq[LabelTarget], center: Vec2D, cid: Int) =
+    def placeLabel(side: LR, y: Double, tpe: LT, len: Int) =
+      val isTerm = cid == 0 && y < 0 || cid == numberOfClusters - 1 && y > 0
+      val yy = y + labelFont.size / 2 * -signum(y)
+      val dx = tpe match
+        case LT.Vertex(_)   => labelDisplacement
+        case LT.LongEdge(_) => 3 * labelDisplacement + 10 // * edgeStrokeWidth
+      val xx = clampLabelX(yy, isTerm) + dx
+      val ref = side match
+        case LR.Left  => Vec2D(-xx, y - baselineOffset)
+        case LR.Right => Vec2D(xx, y - baselineOffset)
+      val w = labelFont.letterAspectRatio * len * labelFont.size
+      val bb = side match
+        case LR.Left =>
+          Vec2D(-xx - w / 2, y) -> Vec2D(w / 2, labelFont.size / 2)
+        case LR.Right =>
+          Vec2D(xx + w / 2, y) -> Vec2D(w / 2, labelFont.size / 2)
+      ref *: bb
+    end placeLabel
 
-  def labelGroup(targets: Seq[LabelTarget], center: Vec2D) =
+    def leaderDef(phi: Double, y: Double, side: LR) =
+      val from = fromPolar(radius, phi).flipY
+      val isTerm = cid == 0 && y < 0 || cid == numberOfClusters - 1 && y > 0
+      val yy = y + labelFont.size / 2 * -signum(y)
+      val xx = clampLabelX(yy, isTerm) + 1.5 * labelDisplacement
+      val (mid, to) = side match
+        case LR.Left  => Vec2D(-xx, y) -> Vec2D(-xx - labelDisplacement, y)
+        case LR.Right => Vec2D(xx, y) -> Vec2D(xx + labelDisplacement, y)
+      s"M ${from + center} L ${mid + center} L ${to + center}"
+    end leaderDef
+
     val lbls = mutable.ArrayBuffer.empty[SvgFrag]
     val ldrs = mutable.ArrayBuffer.empty[SvgFrag]
     val (groupSorted, yTargets, _) =
@@ -170,7 +176,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
             frag = path(
               css.longEdgeLeaderClasses(e),
               markerEnd := "url(#arrow-extra)",
-              d := leaderPathDef(phi, center, yy, t.side)
+              d := leaderDef(phi, yy, t.side)
             ),
             bbCenter = center,
             bbSpan = Vec2D(0, 0)
@@ -227,11 +233,13 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
       end for
 
       if isTerminal then
-        val (lb, ld) = labelGroup(labels.toSeq.filter(_.side != side), center)
+        val (lb, ld) =
+          labelGroup(labels.toSeq.filter(_.side != side), center, cid)
         labelFrags ++= lb
         leaderFrags ++= ld
 
-      val (lb, ld) = labelGroup(labels.toSeq.filter(_.side == side), center)
+      val (lb, ld) =
+        labelGroup(labels.toSeq.filter(_.side == side), center, cid)
       labelFrags ++= lb
       leaderFrags ++= ld
     end handleGroup
