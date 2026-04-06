@@ -139,25 +139,4 @@ object PearlChainSamples:
       draw(aconetConGreedy, aconetLabels).toString
     )
   end drawPearlChainSamples
-
-  @main def drawPearlChainFromFile(file: os.Path, c: Int) =
-    val (graph, attrs) = GraphIO.readGml(file.toIO)
-    val labels =
-      val res = Array.fill(graph.numberOfVertices)("")
-      attrs.foreach((v, attr) => res(v) = attr.label)
-      res
-    val order = NodeCentroidHillClimbing(graph).run().order
-    val (binSizes = binSizes) = OrderedCC(graph, c, order)
-    println(binSizes.mkString("binSizes=[", ", ", "]"))
-    val buckets = OrderedCC.mkBuckets(order, binSizes)
-    println(buckets.mkString("bins=[", ", ", "]"))
-    val (graph = cg, longEdges = long) =
-      ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets))
-    val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
-    os.write.over(
-      os.pwd / s"${file.baseName}.svg",
-      draw(emb, labels).toString
-    )
-  end drawPearlChainFromFile
-
 end PearlChainSamples

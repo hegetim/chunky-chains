@@ -148,4 +148,29 @@ object OrderedCC:
       i += size
       for v <- order.slice(i - size, i) do res(v) = cid
     res
+
+  def orderFromBuckets(buckets: IndexedSeq[Int], seed: Long = 0x99c0ffee) =
+    val rnd = util.Random(seed)
+    buckets.zipWithIndex
+      .map((c, i) => (i, (c, rnd.nextDouble())))
+      .sortBy(_._2)
+      .map(_._1)
+
+  def refineClustering(
+      graph: SimpleGraph,
+      buckets: IndexedSeq[Int],
+      capacity: Int,
+      times: Int
+  ) =
+    val rnd = util.Random(0x99c0ffee)
+    var (best, bestBuckets) = (-1.0, Array.empty[Int])
+    for _ <- 1 to times do
+      val order = orderFromBuckets(buckets, seed = rnd.nextLong())
+      val (objVal = objVal, binSizes = binSizes) = apply(graph, capacity, order)
+      val res = mkBuckets(order, binSizes)
+      if objVal > best then
+        best = objVal
+        bestBuckets = res
+    (objVal = best, buckets = bestBuckets)
+  end refineClustering
 end OrderedCC

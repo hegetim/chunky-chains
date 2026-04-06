@@ -34,8 +34,6 @@ class ConGreedy(g: ClusterGraph):
     while state.notAllPlaced do
       val v = state.popUnplaced()
       val marks = state.initMarks(v.id)
-      println:
-        s"[DEBUG] handling unplaced vertex ${v.id} (+:${v.placed} -:${v.unplaced})"
       for
         u <- state.placedNeighbors(v.id)
         (x, y) <- state.closedEdges if x != u && y != u
@@ -44,16 +42,12 @@ class ConGreedy(g: ClusterGraph):
       do
         val (pmin, pmax) = (px min py, px max py)
         val po = prev.size
-        println:
-          s"[DEBUG] closed edge $x -> $y (@$px, @$py) placed vertex $u @$pu po=$po"
         if pmin < pu && pu < pmax then
           for i <- pmax - po + 1 until marks.length do marks(i) += 1.0
           for i <- 0 to pmin - po do marks(i) += 1.0
         else for i <- (pmin - po + 1 max 0) to pmax - po do marks(i) += 1.0
       end for
-      println(s"[DEBUG] marks: ${marks.mkString(",")}")
       val (cx, i) = marks.zipWithIndex.min
-      println(s"[DEBUG] placing ${v.id} at $i")
       state.place(v.id, i)
       crossings += cx.toInt
     end while
@@ -116,7 +110,6 @@ object ConGreedy:
           marks(j) = (d - degSum / 2.0).abs / (degSum + 1)
           if j < res.size then d += g(res(j)).degree
       end if
-      println(s"[DEBUG] marks initialized as ${marks.mkString(",")}")
       marks
     end initMarks
 
@@ -140,7 +133,6 @@ object ConGreedy:
             .filter(placed(_))
         else
           g(v).neighbors.filter(u => placed(u) || nextCluster(u) && placed(n))
-      println(res.mkString("[DEBUG] placed neighbors: ", ", ", ""))
       res
     end placedNeighbors
 

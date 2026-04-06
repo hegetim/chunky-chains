@@ -72,8 +72,8 @@ end lzero_lsp
 
 object PerfectChain:
   def cMin(g: SimpleGraph) = g.vertices.map(_.degree).max / 3 + 1
-  def cMax(g: SimpleGraph) = g.numberOfVertices + 1 / 2
-    `min` (g.numberOfVertices / MatrixTools.diameter(g) + 1).ceil.toInt
+  def cMax(g: SimpleGraph) =
+    g.numberOfVertices + 1 / 2 `min` NodeCentroidHillClimbing(g).run().bw
 
   def fromSpanningTree(
       graph: SimpleGraph,
@@ -365,4 +365,21 @@ object PerfectChain:
       val Edge(first, _) = st.head
       first +: st.map(_.to)
     bandwidth(g, order)
+
+  def binSearchMinC(g: SimpleGraph, init: Option[IndexedSeq[Edge]] = None) =
+    val tree = init.getOrElse(bfsSpanningTree(g, g.vertices.maxBy(_.degree).id))
+
+    var bestC = Int.MaxValue
+    var bestClustering = Array.empty[Int]
+
+    binSearch(cMin(g), cMax(g)): capacity =>
+      println(s"[INFO] trying capacity $capacity ...")
+      val res = fromSpanningTree(g, capacity, tree)
+      res.foreach: clusters =>
+        bestC = capacity
+        bestClustering = clusters
+      res.isDefined
+
+    (c = bestC, clustering = bestClustering)
+  end binSearchMinC
 end PerfectChain
