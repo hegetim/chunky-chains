@@ -35,7 +35,6 @@ object ConnectedComponent:
 
   private def stripComponent(g: SimpleGraph, start: Int, vis: mutable.BitSet) =
     val vertices = breadthFirstSearch(g, start)
-    println(s"this component: $vertices")
     val buf = GraphBuffer.empty
     val rev = Array.fill(g.numberOfVertices)(-1)
     var serial = 0
@@ -54,7 +53,6 @@ object ConnectedComponent:
     val lut = Array.fill(vertices.length)(-1)
     for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
     val next = rev.zipWithIndex.indexWhere((i, v) => i == -1 && !vis(v))
-    println(s"next=$next")
     (
       comp = ConnectedComponent(buf.mkGraphUnsafe(allowIsolated), lut),
       next = next,

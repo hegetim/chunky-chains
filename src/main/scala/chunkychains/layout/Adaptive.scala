@@ -25,8 +25,10 @@ class Adaptive private[Adaptive] (
 
   def quality = OrderedCC(graph, capacity, inverted).objVal
 
+  // todo intermediate result might be better than the final solution :(
+  // see topozoo -> Marnet c=3
   def ccOrder(): IndexedSeq[Int] =
-    println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
+    // println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
     if quality >= graph.numberOfEdges then inverted
     else
       val buf = GraphBuffer(graph)
@@ -40,15 +42,14 @@ class Adaptive private[Adaptive] (
             .useNCHC(one.asGraph, capacity, util.Random(seed).nextLong())
             .ccOrder()
         case more =>
-          println(s"split into ${more.size} connected components")
           val rnd = util.Random(seed)
           val ord = mutable.ArrayBuffer.empty[Int]
-          // todo handle connected components separately
           for cc <- more do
             val partOrder =
-              Adaptive.useNCHC(cc.asGraph, capacity, rnd.nextLong()).ccOrder()
+              if cc.asGraph.numberOfVertices <= 1 then IndexedSeq(0)
+              else
+                Adaptive.useNCHC(cc.asGraph, capacity, rnd.nextLong()).ccOrder()
             ord ++= partOrder.map(cc.formerly)
-          // todo reassemble a meaningful solution
           ord.toIndexedSeq
       end match
     end if

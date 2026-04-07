@@ -37,7 +37,7 @@ private def mkResultLine(
     filename: String,
     graph: SimpleGraph,
     mode: String,
-    bw: Int,
+    runtime: Double,
     binSize: Int,
     obj: Double,
     order: IndexedSeq[Int],
@@ -48,13 +48,13 @@ private def mkResultLine(
     i += size
     order.slice(i - size, i).mkString(",")
   ).mkString("|")
-  s"$filename;${graph.numberOfVertices};${graph.numberOfEdges};$mode;$bw;$binSize;$obj;$bins"
+  s"$filename;${graph.numberOfVertices};${graph.numberOfEdges};$mode;$binSize;$runtime;$obj;$bins"
 end mkResultLine
 
 @main def heuristic(inPath: os.Path) =
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
-  val results = mutable.ArrayBuffer("file;n;m;mode;bw;c;obj;bins")
+  val results = mutable.ArrayBuffer("file;n;m;mode;c;runtime;obj;bins")
 
   for
     gml <- os.list(inPath).filter(_.ext == "gml");
@@ -63,19 +63,26 @@ end mkResultLine
     _ =
       println:
         s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges}"
-    binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
-    // cMin = graph.vertices.map(_.degree).max / 3 + 1
-    // cMax = graph.numberOfVertices + 1 / 2
-    (mode, ord) <- Seq(
-      "bfs" -> bfsOrder(graph),
-      "pca" -> pcaOrder(graph),
-      "cm" -> CuthillMcKee.bruteForceStart(graph).order,
-      "nchc" -> NodeCentroidHillClimbing(graph).run().order.toIndexedSeq
+    (mode, (ord, t1)) <- Seq(
+      "bfs" -> timeIt(bfsOrder(graph)),
+      "pca" -> timeIt(pcaOrder(graph)),
+      "cm" -> timeIt(CuthillMcKee.bruteForceStart(graph).order),
+      "nchc" -> timeIt(
+        NodeCentroidHillClimbing(graph).run().order.toIndexedSeq
+      ),
+      "adapt" -> (IndexedSeq.empty[Int] -> 0.0)
     )
+    // binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
+    binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
   do
-    val bw = bandwidth(graph, ord)
-    val (objVal = obj, binSizes = binSizes) = OrderedCC(graph, binSize, ord)
-    results += mkResultLine(name, graph, mode, bw, binSize, obj, ord, binSizes)
+    val (order, t2) =
+      if ord.isEmpty then
+        timeIt(Adaptive.useNCHC(graph, binSize, 0x99c0ffee).ccOrder())
+      else ord -> 0.0
+    val ((objVal = obj, binSizes = bins), t3) =
+      timeIt(OrderedCC(graph, binSize, order))
+    val time = t1 + t2 + t3
+    results += mkResultLine(name, graph, mode, time, binSize, obj, order, bins)
   end for
 
   os.write.over(

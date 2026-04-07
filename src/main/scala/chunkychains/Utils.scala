@@ -22,3 +22,9 @@ def binSearch(from: Int, to: Int)(runMin: (i: Int) => Boolean): Int =
     else binSearch(m + 1, to)(runMin)
 
 enum LR derives Ordering { case Left, Right }
+
+def timeIt[R](run: => R): (R, Double) =
+  val start = System.nanoTime()
+  val res = run
+  val time = (System.nanoTime() - start) / 1e9
+  res -> time
