@@ -11,12 +11,14 @@ import core.SimpleGraph, SimpleGraph.*, ILP.*
   for
     gml <- os.list(inPath).filter(_.ext == "gml");
     graph <- GraphIO.safeReadGml(gml).toOption
+    binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
   do
-    val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
+    // val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
     println:
       s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binSize"
+    val taskname = s"${gml.baseName}_c${binSize}"
     os.write(
-      outPath / s"${gml.baseName}_c${binSize}_max2.lp",
+      outPath / s"$taskname.lp",
       mkChunkyChainIlpMax2(
         graph,
         binSize,
@@ -24,52 +26,9 @@ import core.SimpleGraph, SimpleGraph.*, ILP.*
         useSymmetryConstraints = false
       )
     )
-    os.write(
-      outPath / s"${gml.baseName}_c${binSize}_max2s.lp",
-      mkChunkyChainIlpMax2(
-        graph,
-        binSize,
-        useSecondaryObjective = true,
-        useSymmetryConstraints = false
-      )
-    )
-    os.write(
-      outPath / s"${gml.baseName}_c${binSize}_vc.lp",
-      mkChunkyChainIlpVC(
-        graph,
-        binSize,
-        useSecondaryObjective = false
-      )
-    )
-    os.write(
-      outPath / s"${gml.baseName}_c${binSize}_vcs.lp",
-      mkChunkyChainIlpVC(
-        graph,
-        binSize,
-        useSecondaryObjective = true
-      )
-    )
+    os.write(outPath / s"$taskname.ord", branchPrio(taskname, graph, binSize))
   end for
 end gml2lp
-
-// println(mkChunkyChainIlp(graph, binSize))
-// println(mkChunkyChainIlpIndex(graph, binSize))
-// println(mkChunkyChainIlpMax(graph, binSize))
-// println(
-//   mkChunkyChainIlpMax2(
-//     graph,
-//     binSize,
-//     useSymmetryConstraints = true,
-//     useSecondaryObjective = true
-//   )
-// )
-// println(mkChunkyChainIlpVC(graph, binSize, useSecondaryObjective = false))
-
-// val gicVc = greedyIndependentCover(graph)
-// println(s"GIC: ${gicVc.size} $gicVc")
-// println()
-// val mdgVc = maximumDegreeGreedy(graph)
-// println(s"MDG: ${mdgVc.size} $mdgVc")
 
 object ILP:
   def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
@@ -237,6 +196,12 @@ object ILP:
     yield res
     (yu = yu, yv = yv)
   end shortEdgeConstraints
+
+  def branchPrio(filename: String, g: SimpleGraph, c: Int) =
+    val lambda = binBound(g, c)
+    val lines = for v <- g.vertices; i <- 0 until lambda
+    yield s"${x(i, v)} ${v.degree}"
+    lines.mkString(s"# Branch Priority File $filename\n", "\n", "")
 
   // ********************
   // * vertex cover ilp *
