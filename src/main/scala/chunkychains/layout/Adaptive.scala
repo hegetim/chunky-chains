@@ -3,6 +3,7 @@ package layout
 
 import core.SimpleGraph, SimpleGraph.{Edge, GraphBuffer, options}
 import core.ConnectedComponent
+import collection.mutable
 
 class Adaptive private[Adaptive] (
     graph: SimpleGraph,
@@ -25,6 +26,7 @@ class Adaptive private[Adaptive] (
   def quality = OrderedCC(graph, capacity, inverted).objVal
 
   def ccOrder(): IndexedSeq[Int] =
+    println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
     if quality >= graph.numberOfEdges then inverted
     else
       val buf = GraphBuffer(graph)
@@ -35,13 +37,22 @@ class Adaptive private[Adaptive] (
         case Seq()    => sys.error("a graph must have at least one component")
         case Seq(one) =>
           Adaptive
-            .useNCHC(graph, capacity, util.Random(seed).nextLong())
+            .useNCHC(one.asGraph, capacity, util.Random(seed).nextLong())
             .ccOrder()
         case more =>
+          println(s"split into ${more.size} connected components")
+          val rnd = util.Random(seed)
+          val ord = mutable.ArrayBuffer.empty[Int]
           // todo handle connected components separately
+          for cc <- more do
+            val partOrder =
+              Adaptive.useNCHC(cc.asGraph, capacity, rnd.nextLong()).ccOrder()
+            ord ++= partOrder.map(cc.formerly)
           // todo reassemble a meaningful solution
-          ???
+          ord.toIndexedSeq
       end match
+    end if
+  end ccOrder
 
 end Adaptive
 
@@ -50,3 +61,9 @@ object Adaptive:
     val nchc = NodeCentroidHillClimbing(graph)
     val bw = nchc.run().bw
     Adaptive(graph, nchc.coloring, bw, c, seed)
+
+@main def adaptiveHeuristic(gmlPath: os.Path, c: Int) =
+  val graph = GraphIO.readGml(gmlPath.toIO).graph
+  val order = Adaptive.useNCHC(graph, c, 0x99c0ffee).ccOrder()
+  val res = OrderedCC(graph, c, order)
+  println(s"obj=${res.objVal}")

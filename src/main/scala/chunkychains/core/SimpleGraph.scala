@@ -10,7 +10,7 @@ case class SimpleGraph private (vertices: IndexedSeq[Vertex], opts: Options):
   def apply(i: Int) = vertices(i)
 
   if noIsolatedVertices && vertices.exists(_.neighbors.isEmpty) then
-    sys.error("isolated vertex")
+    sys.error(s"isolated vertex: ${vertices.find(_.neighbors.isEmpty)}")
   if noMultiEdges
     && vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size)
   then sys.error("multi edges")
@@ -128,8 +128,8 @@ object SimpleGraph:
 
     def -=(e: Edge) =
       val out = halfEdges.indexOf(e)
-      val in = halfEdges.indexOf(e.flipped)
       if out >= 0 then halfEdges.remove(out)
+      val in = halfEdges.indexOf(e.flipped)
       if in >= 0 then halfEdges.remove(in)
 
     def --=(es: Seq[Edge]) = es.foreach(this -= _)
@@ -147,6 +147,8 @@ object SimpleGraph:
     def mkGraph = SimpleGraph(mkVertices)
     def mkGraphUnsafe(opts: SimpleGraph.Options) =
       SimpleGraph.fromUnsafe(mkVertices)(opts)
+
+    def debug = s"size=$size half-edges=${halfEdges.mkString("[", ", ", "]")}"
   end GraphBuffer
 
   object GraphBuffer:

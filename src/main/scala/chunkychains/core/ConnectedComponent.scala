@@ -1,6 +1,6 @@
 package chunkychains.core
 
-import SimpleGraph.{breadthFirstSearch, Edge, GraphBuffer}
+import SimpleGraph.{breadthFirstSearch, Edge, GraphBuffer, options}
 
 import collection.mutable
 
@@ -22,8 +22,9 @@ object ConnectedComponent:
     else
       val res = mutable.ArrayBuffer.empty[ConnectedComponent]
       var vtx = 0
+      val visited = mutable.BitSet.empty
       while
-        val (cc, next) = stripComponent(g, vtx)
+        val (cc, next, newVis) = stripComponent(g, vtx, visited)
         vtx = next
         res += cc
         next >= 0
@@ -32,8 +33,9 @@ object ConnectedComponent:
     end if
   end splitIntoComponents
 
-  private def stripComponent(g: SimpleGraph, start: Int) =
+  private def stripComponent(g: SimpleGraph, start: Int, vis: mutable.BitSet) =
     val vertices = breadthFirstSearch(g, start)
+    println(s"this component: $vertices")
     val buf = GraphBuffer.empty
     val rev = Array.fill(g.numberOfVertices)(-1)
     var serial = 0
@@ -41,15 +43,24 @@ object ConnectedComponent:
       if rev(from) == -1 then
         rev(from) = serial
         serial += 1
+      buf.addVertex(rev(from))
       for to <- g(from).neighbors if from < to do
         if rev(to) == -1 then
           rev(to) = serial
           serial += 1
         buf += Edge(rev(from), rev(to))
+    end for
     assert(serial == vertices.length)
     val lut = Array.fill(vertices.length)(-1)
-    for (i, j) <- rev.zipWithIndex do lut(j) = i
-    val next = rev.indexOf(-1)
-    (ConnectedComponent(buf.mkGraph, lut), next)
+    for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
+    val next = rev.zipWithIndex.indexWhere((i, v) => i == -1 && !vis(v))
+    println(s"next=$next")
+    (
+      comp = ConnectedComponent(buf.mkGraphUnsafe(allowIsolated), lut),
+      next = next,
+      visited = vis ++= vertices
+    )
   end stripComponent
+
+  val allowIsolated = options.withNoDisconnectedGraph.withNoMultiEdges
 end ConnectedComponent
