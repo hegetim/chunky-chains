@@ -2,7 +2,7 @@ package chunkychains
 package layout
 
 import core.SimpleGraph, SimpleGraph.*
-import collection.mutable, util.Random
+import collection.mutable
 
 class NodeCentroidHillClimbing(g: SimpleGraph):
   private val lambda = 0.95
@@ -85,11 +85,13 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
         if j % 2 == 0 then hillClimbing()
       restoreIfBetter()
     val (_, order) = f.zipWithIndex.sortBy(_._1).unzip
-    (bw = bandwidth, order = order)
+    (bw = bandwidth, order = order.wrap)
   end run
 
   private val stack = mutable.ArrayBuffer.empty[(Int, Array[Int])]
-  def stash() = stack += bandwidth -> f.clone()
+  def stash() =
+    stack += bandwidth -> f.clone()
+    bestBw = bestBw min bandwidth
   def restoreIfBetter() =
     var bestBw = bandwidth
     while stack.nonEmpty do

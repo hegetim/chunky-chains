@@ -8,7 +8,6 @@ import collection.immutable.ArraySeq
 import collection.mutable
 
 import core.SimpleGraph, SimpleGraph.*, OrderedCC.*, MatrixTools.*
-import chunkychains.layout.MatrixTools
 
 @main def orderedCCTest(gmlPath: os.Path) =
   val graph = GraphIO.readGml(gmlPath.toIO).graph

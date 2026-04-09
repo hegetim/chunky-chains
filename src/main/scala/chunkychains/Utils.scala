@@ -1,7 +1,5 @@
 package chunkychains
 
-import scala.collection.mutable
-
 given scala.util.CommandLineParser.FromString[os.Path] = (s: String) =>
   os.FilePath(s) match
     case path: os.RelPath => os.pwd / path
@@ -28,3 +26,6 @@ def timeIt[R](run: => R): (R, Double) =
   val res = run
   val time = (System.nanoTime() - start) / 1e9
   res -> time
+
+extension [T](xs: Array[T])
+  def wrap = collection.immutable.ArraySeq.unsafeWrapArray(xs)

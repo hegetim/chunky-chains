@@ -54,7 +54,7 @@ object Styled:
       private[Styled] val ts: Seq[(target: Target, inv: Boolean, mask: Mask)]
   ):
     infix def &(o: Targeted) = Targeted(ts ++ o.ts)
-    def apply(init: Targeted ?=> Unit)(using s: Styles) =
+    def apply(init: (Targeted, Styles) ?=> Unit)(using Styles) =
       given t: Targeted = this
       init
 

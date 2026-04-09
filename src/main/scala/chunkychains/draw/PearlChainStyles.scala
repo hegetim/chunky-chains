@@ -4,7 +4,6 @@ import scalatags.Text.implicits.*, scalatags.Text.styles as css
 
 import Styled.*
 import chunkychains.core.SimpleGraph, SimpleGraph.Edge
-import scala.collection.BitSet
 
 object PearlChainStyles:
   def defaultDark(config: PearlChainDrawing.Config) =

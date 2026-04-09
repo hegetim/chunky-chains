@@ -1,8 +1,10 @@
 package chunkychains
 
-import core.{SimpleGraph, ClusterGraph}
+import core.ClusterGraph
 import layout.{ConGreedy, NodeCentroidHillClimbing, OrderedCC, PerfectChain}
-import draw.PearlChainSamples
+import draw.{PearlChainDrawing, PearlChainEmbedding}
+
+import Main.*
 
 object Main:
   def parseInput(file: os.Path) =
@@ -13,41 +15,45 @@ object Main:
       res
     (graph = graph, labels = labels)
 
+  def draw(emb: PearlChainEmbedding, labels: IndexedSeq[String]) =
+    PearlChainDrawing.withDefaults(emb, labels).mkSvg
+end Main
+
 @main def drawPearlChainFromFile(file: os.Path, c: Int) =
   val (graph, labels) = Main.parseInput(file)
   val order = NodeCentroidHillClimbing(graph).run().order
   val (binSizes = binSizes) = OrderedCC(graph, c, order)
   val buckets = OrderedCC.mkBuckets(order, binSizes)
   val (graph = cg, longEdges = long) =
-    ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets))
+    ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets.wrap))
   val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
   os.write.over(
     os.pwd / s"${file.baseName}.svg",
-    PearlChainSamples.draw(emb, labels).toString
+    draw(emb, labels.wrap).toString
   )
 end drawPearlChainFromFile
 
 @main def drawPerfectChainFromFile(file: os.Path) =
   val (graph, labels) = Main.parseInput(file)
   val (c = c, clustering = clustering) = PerfectChain.binSearchMinC(graph)
-  val (objVal = q, buckets = buckets) =
-    OrderedCC.refineClustering(graph, clustering, c, 10)
+  val (buckets = buckets) =
+    OrderedCC.refineClustering(graph, clustering.wrap, c, 10)
   val (graph = cg, longEdges = long) =
-    ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets))
+    ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets.wrap))
   val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
   os.write.over(
     os.pwd / s"${file.baseName}.svg",
-    PearlChainSamples.draw(emb, labels).toString
+    draw(emb, labels.wrap).toString
   )
 end drawPerfectChainFromFile
 
-@main def drawBucketArrangement(file: os.Path, c: Int, buckets: Int*) =
+@main def drawBucketArrangement(file: os.Path, buckets: Int*) =
   val (graph, labels) = Main.parseInput(file)
   val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges:
     ClusterGraph.fromBuckets(graph, buckets.toIndexedSeq)
   val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
   os.write.over(
     os.pwd / s"${file.baseName}.svg",
-    PearlChainSamples.draw(emb, labels).toString
+    draw(emb, labels.wrap).toString
   )
 end drawBucketArrangement

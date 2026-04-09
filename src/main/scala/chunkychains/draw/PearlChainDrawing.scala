@@ -3,7 +3,6 @@ package draw
 
 import PearlChainDrawing.{LabelType => LT, *}
 import core.SimpleGraph, SimpleGraph.{GraphBuffer, Edge, Vertex}
-import PearlChainEmbedding.EmbeddedVertex
 import Vec2D.fromPolar
 import SvgUtils.FontSettings
 

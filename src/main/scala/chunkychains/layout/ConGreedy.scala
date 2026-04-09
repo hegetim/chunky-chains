@@ -145,7 +145,7 @@ object ConGreedy:
       placed += v
       if v == n then
         for Edge(u, v) <- edgesToNextCluster do
-          val (here, next) = if nextCluster(u) then v -> u else u -> v
+          val here = if nextCluster(u) then v else u
           if placed(here) then closed += edgeId(u, v)
           else tickUnplaced(here)
       else

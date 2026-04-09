@@ -24,7 +24,7 @@ object ConnectedComponent:
       var vtx = 0
       val visited = mutable.BitSet.empty
       while
-        val (cc, next, newVis) = stripComponent(g, vtx, visited)
+        val (cc, next, _) = stripComponent(g, vtx, visited)
         vtx = next
         res += cc
         next >= 0

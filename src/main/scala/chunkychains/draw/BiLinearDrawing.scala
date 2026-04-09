@@ -50,7 +50,7 @@ class BiLinearDrawing(config: Config)(
     emb: BiLinearEmbedding,
     vertexLabels: IndexedSeq[String]
 ):
-  import config.{layerGap as unt, styles as cls, *}, emb.numberOfLayers
+  import config.{layerGap as unt, styles as cls, *}
 
   val width = emb.edges
     .map: e =>
@@ -134,7 +134,7 @@ class BiLinearDrawing(config: Config)(
       vertexMarkers += node(pos(v))
       vertexLabels += vertexLabel(pos(v), v)
 
-    for e @ Edge(u, v) <- emb.edges do
+    for Edge(u, v) <- emb.edges do
       val (ul, vl) = (emb.layer(u), emb.layer(v))
       val (us, vs) = (emb.side(u), emb.side(v))
       val dy = (ul - vl).abs * unt

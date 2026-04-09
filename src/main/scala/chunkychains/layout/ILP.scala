@@ -44,7 +44,7 @@ object ILP:
 
   def binBound(g: SimpleGraph, c: Int) = (3 * g.numberOfVertices) / (2 * c)
 
-  def binExclusivity(g: SimpleGraph, c: Int, lambda: Int) = g.vertices.map: v =>
+  def binExclusivity(g: SimpleGraph, lambda: Int) = g.vertices.map: v =>
     (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
 
   def binCapacity(g: SimpleGraph, c: Int, lambda: Int) = (0 until lambda).map:
@@ -61,7 +61,7 @@ object ILP:
 
   def mkChunkyChainIlp(g: SimpleGraph, c: Int) =
     val lambda = binBound(g, c)
-    val b1 = binExclusivity(g, c, lambda)
+    val b1 = binExclusivity(g, lambda)
     val b2 = binCapacity(g, c, lambda)
     val le = for
       e @ Edge(from, to) <- g.edges
@@ -89,7 +89,7 @@ object ILP:
 
   def mkChunkyChainIlpIndex(g: SimpleGraph, c: Int) =
     val lambda = binBound(g, c)
-    val b1 = binExclusivity(g, c, lambda)
+    val b1 = binExclusivity(g, lambda)
     val b2 = binCapacity(g, c, lambda)
     val duv = g.edges.flatMap: e =>
       Seq(
@@ -119,7 +119,7 @@ object ILP:
 
   def mkChunkyChainIlpMax(g: SimpleGraph, c: Int) =
     val lambda = binBound(g, c)
-    val b1 = binExclusivity(g, c, lambda)
+    val b1 = binExclusivity(g, lambda)
     val b2 = binCapacity(g, c, lambda)
     val e0 = for
       e @ Edge(from, to) <- g.edges
@@ -162,7 +162,7 @@ object ILP:
       useSecondaryObjective: Boolean
   ) =
     val lambda = binBound(g, c)
-    val b1 = binExclusivity(g, c, lambda)
+    val b1 = binExclusivity(g, lambda)
     val b2 = binCapacity(g, c, lambda)
     val (yu = yu, yv = yv) =
       shortEdgeConstraints(g, lambda, useSecondaryObjective)

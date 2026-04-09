@@ -39,7 +39,7 @@ case class PearlChainEmbedding(
           buf(v) = EmbeddedVertex(c + 1, LR.Left, i)
         right.zipWithIndex.foreach: (v, i) =>
           buf(v) = EmbeddedVertex(c + 1, LR.Right, i)
-    buf
+    buf.wrap
   end embedded
 
   def edgesToNextOrdered(clusterId: Int) =
