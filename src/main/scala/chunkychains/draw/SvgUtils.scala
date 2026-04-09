@@ -1,11 +1,29 @@
 package chunkychains.draw
 
 import scala.annotation.targetName
-import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
+import scalatags.Text.svgTags.*,
   scalatags.Text.svgAttrs.{attr => _, tag => _, *}, scalatags.stylesheet.*,
-  scalatags.Text.styles as css, scalatags.Text.TypedTag
+  scalatags.Text.styles as css, scalatags.Text.short.{attr => _, tag => _, *},
+  scalatags.Text.TypedTag
 
 object SvgUtils:
+
+  def wrapHtml(svg: TypedTag[String], title: String) =
+    html(
+      *.lang := "en",
+      head(
+        meta(*.charset := "UTF-8"),
+        meta(
+          *.name := "viewport",
+          *.content := "width=device-width,initial-scale=1"
+        ),
+        tag("title")(title)
+      ),
+      body(
+        css.margin := 0,
+        svg(css.width := "100vw")
+      )
+    )
 
   // todo handle style's svg classes
   def mkSvg(frags: Seq[SvgFrag], padding: Vec2D, styles: Styled.Styles) =

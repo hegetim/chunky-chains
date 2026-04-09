@@ -3,7 +3,7 @@ package chunkychains.draw
 import scalatags.Text.implicits.*, scalatags.Text.styles as css
 
 import Styled.*
-import chunkychains.core.SimpleGraph, SimpleGraph.Edge
+import chunkychains.core.SimpleGraph, SimpleGraph.{Edge, VertexAttrs}
 
 object PearlChainStyles:
   def defaultDark(config: PearlChainDrawing.Config) =
@@ -88,4 +88,52 @@ object PearlChainStyles:
         )
       forTheParentSvg(cls("parent")(css.backgroundColor := "#222226"))
   end highlightPath
+
+  private def byAttr(attrs: IndexedSeq[VertexAttrs], f: VertexAttrs => String) =
+    attrs.zipWithIndex
+      .groupMap((va, _) => f(va))(_._2)
+      .zipWithIndex
+      .map:
+        case ((key, vs), nr) => (key, (nr, vs))
+      .toMap
+
+  def attrsLight(
+      config: PearlChainDrawing.Config,
+      attrs: IndexedSeq[VertexAttrs]
+  ) =
+    val byNodeColor = byAttr(attrs, _.nodeColor)
+    val byNodeLabelColor = byAttr(attrs, _.labelColor)
+    styles:
+      forAllVertices:
+        cls("node-arc")(
+          css.css("stroke-width") := 4,
+          css.css("fill") := "none"
+        )
+      forAllVertexLabels:
+        cls("vertex-label")(
+          css.fontSize := config.labelFont.size,
+          css.fontFamily := "sans-serif",
+          css.css("fill") := "#000000"
+        )
+      for (color, (id, vs)) <- byNodeColor do
+        forVerticesIn(vs*):
+          cls(s"node-arc-color-$id")(css.css("stroke") := color)
+      for (labelColor, (id, vs)) <- byNodeLabelColor do
+        forVertexLabelsIn(vs*):
+          cls(s"vertex-label-color-$id")(css.css("fill") := labelColor)
+      (forAllShortEdges & forAllLongEdgeLeaders):
+        cls("edge-arc")(
+          css.css("stroke") := "#000000",
+          css.css("stroke-width") := 1,
+          css.css("fill") := "none"
+        )
+      forAllLongEdgeLabels:
+        cls("long-edge-label")(
+          css.fontSize := config.labelFont.size * 0.85,
+          css.fontFamily := "sans-serif",
+          css.css("fill") := "#000000",
+          css.textDecoration.underline
+        )
+      forTheParentSvg(cls("parent")(css.backgroundColor := "#ffffff"))
+  end attrsLight
 end PearlChainStyles

@@ -25,11 +25,10 @@ object GraphIO:
     val importer = gml.GmlImporter[Integer, J.DefaultEdge]()
     importer.setVertexFactory(identity)
     val attrs = mutable.HashMap.empty[Integer, VertexAttrs]
-    importer.addVertexAttributeConsumer: (vertexPlusLabel, attr) =>
-      vertexPlusLabel.getSecond() match
-        case "label" =>
-          attrs += vertexPlusLabel.getFirst() -> VertexAttrs(attr.getValue())
-        case _ => // println(s"unknown attribute $attr of vertex $vertexPlusLabel")
+    importer.addVertexAttributeConsumer: (pair, attr) =>
+      attrs
+        .getOrElseUpdate(pair.getFirst(), VertexAttrs())
+        .set(pair.getSecond(), attr.getValue())
     importer.importGraph(graphBuffer, src)
     val jg = graphBuffer
     val graph = SimpleGraph:
