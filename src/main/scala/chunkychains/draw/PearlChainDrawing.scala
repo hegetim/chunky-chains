@@ -77,11 +77,14 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     val to = fromPolar(radius, toPhi).flipY
     val psi =
       (toPhi - fromPhi + 2 * pi) % (2 * pi) min (fromPhi - toPhi + 2 * pi) % (2 * pi)
-    val r1 = radius * tan(psi / 2)
-    val l = 4 * r1 / 3 * tan((pi - psi) / 4)
+    val l = 4 * radius * tan(psi / 2) / 3 * tan((pi - psi) / 4)
+    val o = 1 + 0.5 * sin(
+      if outgoing then (toPhi - 1.5 * pi) * signum(cos(fromPhi))
+      else (fromPhi - 0.5 * pi) * signum(-cos(toPhi))
+    )
     if outgoing then
-      s"c ${-from.unit * l} ${to - from - Vec2D(0, l)} ${to - from}"
-    else s"c ${Vec2D(0, l)} ${to - from - (to.unit * l)} ${to - from}"
+      s"c ${-from.unit * l} ${to - from - Vec2D(0, l * o)} ${to - from}"
+    else s"c ${Vec2D(0, l * o)} ${to - from - (to.unit * l)} ${to - from}"
   end pseudoArc
 
   def interClusterEdge(
