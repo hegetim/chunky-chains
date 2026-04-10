@@ -12,6 +12,8 @@
 *.swo
 *.log
 *.svg
+*.csv
+/*.html
 
 ilps/
 project/project

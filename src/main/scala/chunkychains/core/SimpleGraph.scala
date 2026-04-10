@@ -30,7 +30,7 @@ case class SimpleGraph private (vertices: IndexedSeq[Vertex], opts: Options):
 end SimpleGraph
 
 object SimpleGraph:
-  class VertexAttrs():
+  class Attrs():
     private val attrs = mutable.HashMap.empty[String, String]
     def set(attrLabel: String, attrValue: String) =
       attrs += attrLabel -> attrValue
@@ -40,7 +40,13 @@ object SimpleGraph:
     def tpe = attrs.get("type").getOrElse("")
     def nodeColor = attrs.get("node_color").getOrElse("")
     def labelColor = attrs.get("label_color").getOrElse("")
-  end VertexAttrs
+    def originalId = attrs.get("origId").flatMap(_.toIntOption).getOrElse(-1)
+    def edgeColor = attrs.get("edge_color").getOrElse("")
+    def originalSource =
+      attrs.get("origSrc").flatMap(_.toIntOption).getOrElse(-1)
+    def originalTarget =
+      attrs.get("origTrg").flatMap(_.toIntOption).getOrElse(-1)
+  end Attrs
 
   case class Vertex(id: Int, neighbors: Seq[Int]):
     def degree = neighbors.size

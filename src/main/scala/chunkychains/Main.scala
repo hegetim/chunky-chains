@@ -8,14 +8,13 @@ import Main.*
 
 object Main:
   def parseInput(file: os.Path) =
-    val (graph, attrMap) = GraphIO.readGml(file.toIO)
-    val attrs =
-      val zero = core.SimpleGraph.VertexAttrs()
+    val (graph, attrMap, eAttrs) = GraphIO.readGml(file.toIO)
+    val vertexAttrs =
+      val zero = core.SimpleGraph.Attrs()
       val res = Array.fill(graph.numberOfVertices)(zero)
       attrMap.foreach((v, a) => res(v) = a)
       res
-    val labels = attrs.map(_.label)
-    (graph = graph, labels = labels, attrs = attrs)
+    (graph = graph, vertexAttrs = vertexAttrs, edgeAttrs = eAttrs)
   end parseInput
 
   def draw(emb: PearlChainEmbedding, labels: IndexedSeq[String]) =
@@ -23,7 +22,7 @@ object Main:
 end Main
 
 @main def drawPearlChainFromFile(file: os.Path, c: Int) =
-  val (graph, labels, attrs) = Main.parseInput(file)
+  val (graph, vAtt, eAtt) = Main.parseInput(file)
   val order = NodeCentroidHillClimbing(graph).run().order
   val (binSizes = binSizes) = OrderedCC(graph, c, order)
   val buckets = OrderedCC.mkBuckets(order, binSizes)
@@ -31,8 +30,8 @@ end Main
     ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets.wrap))
   val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
   val svg = PearlChainDrawing
-    .withDefaults(identity, PearlChainStyles.attrsLight(_, attrs.wrap))
-    .apply(emb, labels.wrap)
+    .withDefaults(identity, PearlChainStyles.attrsLight(_, vAtt.wrap, eAtt))
+    .apply(emb, vAtt.map(_.label).wrap)
     .mkSvg
   os.write.over(
     os.pwd / s"${file.baseName}.html",
@@ -41,7 +40,8 @@ end Main
 end drawPearlChainFromFile
 
 @main def drawPerfectChainFromFile(file: os.Path) =
-  val (graph = graph, labels = labels) = Main.parseInput(file)
+  val (graph = graph, vertexAttrs = vertexAttrs) = Main.parseInput(file)
+  val labels = vertexAttrs.map(_.label)
   val (c = c, clustering = clustering) = PerfectChain.binSearchMinC(graph)
   val (buckets = buckets) =
     OrderedCC.refineClustering(graph, clustering.wrap, c, 10)
@@ -53,14 +53,3 @@ end drawPearlChainFromFile
     draw(emb, labels.wrap).toString
   )
 end drawPerfectChainFromFile
-
-@main def drawBucketArrangement(file: os.Path, buckets: Int*) =
-  val (graph = graph, labels = labels) = Main.parseInput(file)
-  val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges:
-    ClusterGraph.fromBuckets(graph, buckets.toIndexedSeq)
-  val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
-  os.write.over(
-    os.pwd / s"${file.baseName}.svg",
-    draw(emb, labels.wrap).toString
-  )
-end drawBucketArrangement

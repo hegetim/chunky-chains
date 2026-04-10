@@ -3,7 +3,7 @@ package chunkychains.draw
 import scalatags.Text.implicits.*, scalatags.Text.styles as css
 
 import Styled.*
-import chunkychains.core.SimpleGraph, SimpleGraph.{Edge, VertexAttrs}
+import chunkychains.core.SimpleGraph, SimpleGraph.{Edge, Attrs}
 
 object PearlChainStyles:
   def defaultDark(config: PearlChainDrawing.Config) =
@@ -89,7 +89,7 @@ object PearlChainStyles:
       forTheParentSvg(cls("parent")(css.backgroundColor := "#222226"))
   end highlightPath
 
-  private def byAttr(attrs: IndexedSeq[VertexAttrs], f: VertexAttrs => String) =
+  private def byAttr(attrs: IndexedSeq[Attrs], f: Attrs => String) =
     attrs.zipWithIndex
       .groupMap((va, _) => f(va))(_._2)
       .zipWithIndex
@@ -97,12 +97,22 @@ object PearlChainStyles:
         case ((key, vs), nr) => (key, (nr, vs))
       .toMap
 
+  private def byAttr(attrs: Map[Edge, Attrs], f: Attrs => String) =
+    attrs
+      .groupMap((_, ea) => f(ea))(_._1)
+      .zipWithIndex
+      .map:
+        case ((key, es), nr) => (key, (nr, es.toSeq))
+      .toMap
+
   def attrsLight(
       config: PearlChainDrawing.Config,
-      attrs: IndexedSeq[VertexAttrs]
+      vAttrs: IndexedSeq[Attrs],
+      eAttrs: Map[Edge, Attrs]
   ) =
-    val byNodeColor = byAttr(attrs, _.nodeColor)
-    val byNodeLabelColor = byAttr(attrs, _.labelColor)
+    val byNodeColor = byAttr(vAttrs, _.nodeColor)
+    val byNodeLabelColor = byAttr(vAttrs, _.labelColor)
+    val byEdgeColor = byAttr(eAttrs, _.edgeColor)
     styles:
       forAllVertices:
         cls("node-arc")(
@@ -123,10 +133,13 @@ object PearlChainStyles:
           cls(s"vertex-label-color-$id")(css.css("fill") := labelColor)
       (forAllShortEdges & forAllLongEdgeLeaders):
         cls("edge-arc")(
-          css.css("stroke") := "#000000",
+          //
           css.css("stroke-width") := 1,
           css.css("fill") := "none"
         )
+      for (edgeColor, (id, es)) <- byEdgeColor do
+        (forShortEdgesIn(es*) & forLongEdgeLeadersIn(es*)):
+          cls(s"edge-arc-color-$id")(css.css("stroke") := edgeColor)
       forAllLongEdgeLabels:
         cls("long-edge-label")(
           css.fontSize := config.labelFont.size * 0.85,

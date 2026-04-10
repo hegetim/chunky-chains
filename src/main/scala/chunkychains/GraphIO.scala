@@ -24,10 +24,15 @@ object GraphIO:
     )
     val importer = gml.GmlImporter[Integer, J.DefaultEdge]()
     importer.setVertexFactory(identity)
-    val attrs = mutable.HashMap.empty[Integer, VertexAttrs]
+    val vAttrs = mutable.HashMap.empty[Int, Attrs]
+    val eAttrs = mutable.HashMap.empty[J.DefaultEdge, Attrs]
     importer.addVertexAttributeConsumer: (pair, attr) =>
-      attrs
-        .getOrElseUpdate(pair.getFirst(), VertexAttrs())
+      vAttrs
+        .getOrElseUpdate(pair.getFirst(), Attrs())
+        .set(pair.getSecond(), attr.getValue())
+    importer.addEdgeAttributeConsumer: (pair, attr) =>
+      eAttrs
+        .getOrElseUpdate(pair.getFirst(), Attrs())
         .set(pair.getSecond(), attr.getValue())
     importer.importGraph(graphBuffer, src)
     val jg = graphBuffer
@@ -43,7 +48,11 @@ object GraphIO:
       val vertices = mutable.ArrayBuffer.fill(n)(Vertex(-1, Seq.empty))
       for id <- jg.vertexSet().asScala do vertices(id) = Vertex(id, mkLinks(id))
       vertices.toIndexedSeq
+    val eAttrsResolved = eAttrs
+      .map: (e, a) =>
+        Edge(jg.getEdgeSource(e), jg.getEdgeTarget(e)).undirected -> a
+      .toMap
 
-    (graph = graph, attrs = attrs)
+    (graph = graph, vertexAttrs = vAttrs, edgeAttrs = eAttrsResolved)
   end readGml
 end GraphIO

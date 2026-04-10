@@ -106,7 +106,6 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     )
   end interClusterEdge
 
-  // todo: allow small x coordinate for top/bottom clusters
   private def clampLabelX(y: Double, isTerminal: Boolean) =
     val x = sqrt(r2 - y * y)
     val xmin = if isTerminal then 0 else gateWidth / 2
