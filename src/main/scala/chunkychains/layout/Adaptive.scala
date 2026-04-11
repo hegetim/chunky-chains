@@ -63,8 +63,8 @@ object Adaptive:
     val bw = nchc.run().bw
     Adaptive(graph, nchc.coloring, bw, c, seed)
 
-@main def adaptiveHeuristic(gmlPath: os.Path, c: Int) =
-  val graph = GraphIO.readGml(gmlPath.toIO).graph
-  val order = Adaptive.useNCHC(graph, c, 0x99c0ffee).ccOrder()
-  val res = OrderedCC(graph, c, order)
-  println(s"obj=${res.objVal}")
+// @main def adaptiveHeuristic(gmlPath: os.Path, c: Int) =
+//   val graph = GraphIO.readGml(gmlPath.toIO).graph
+//   val order = Adaptive.useNCHC(graph, c, 0x99c0ffee).ccOrder()
+//   val res = OrderedCC(graph, c, order)
+//   println(s"obj=${res.objVal}")

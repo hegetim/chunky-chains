@@ -10,7 +10,7 @@ import collection.mutable
 import core.SimpleGraph, SimpleGraph.*, OrderedCC.*, MatrixTools.*
 
 @main def orderedCCTest(gmlPath: os.Path) =
-  val graph = GraphIO.readGml(gmlPath.toIO).graph
+  val graph = GraphIO.safeReadGml(gmlPath).get
   val bfso = bfsOrder(graph)
   println(s"bfs bw=${bandwidth(graph, bfso)}")
 
@@ -166,17 +166,11 @@ object OrderedCC:
       graph: SimpleGraph,
       buckets: IndexedSeq[Int],
       capacity: Int,
-      times: Int
+      seed: Long
   ) =
-    val rnd = util.Random(0x99c0ffee)
-    var (best, bestBuckets) = (-1.0, Array.empty[Int])
-    for _ <- 1 to times do
-      val order = orderFromBuckets(buckets, seed = rnd.nextLong())
-      val (objVal = objVal, binSizes = binSizes) = apply(graph, capacity, order)
-      val res = mkBuckets(order, binSizes)
-      if objVal > best then
-        best = objVal
-        bestBuckets = res
-    (objVal = best, buckets = bestBuckets)
+    val order = orderFromBuckets(buckets, seed)
+    val (objVal = objVal, binSizes = binSizes) = apply(graph, capacity, order)
+    val res = mkBuckets(order, binSizes)
+    (objVal = objVal, buckets = res)
   end refineClustering
 end OrderedCC

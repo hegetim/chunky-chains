@@ -35,12 +35,14 @@ object SimpleGraph:
     def set(attrLabel: String, attrValue: String) =
       attrs += attrLabel -> attrValue
     def +=(tup: (String, String)) = attrs += tup
+    def foreach[U](f: (String, String) => U) = attrs.foreach(f.tupled)
 
     def label = attrs.get("label").getOrElse("")
     def tpe = attrs.get("type").getOrElse("")
     def nodeColor = attrs.get("node_color").getOrElse("")
     def labelColor = attrs.get("label_color").getOrElse("")
     def originalId = attrs.get("origId").flatMap(_.toIntOption).getOrElse(-1)
+    def bucket = attrs.get("bucket").flatMap(_.toIntOption).getOrElse(-1)
     def edgeColor = attrs.get("edge_color").getOrElse("")
     def originalSource =
       attrs.get("origSrc").flatMap(_.toIntOption).getOrElse(-1)
