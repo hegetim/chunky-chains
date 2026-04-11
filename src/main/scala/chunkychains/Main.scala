@@ -1,7 +1,7 @@
 package chunkychains
 
 import core.ClusterGraph
-import layout.{ConGreedy, NodeCentroidHillClimbing, OrderedCC, PerfectChain}
+import layout.*
 import draw.{PearlChainDrawing, PearlChainEmbedding, PearlChainStyles, SvgUtils}
 
 import Main.*
@@ -28,7 +28,8 @@ end Main
   val buckets = OrderedCC.mkBuckets(order, binSizes)
   val (graph = cg, longEdges = long) =
     ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets.wrap))
-  val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
+  val cgi = ImproveClusters(cg).run()
+  val emb = ConGreedy(cgi).mkPCEmbedding.copy(longEdges = long)
   val svg = PearlChainDrawing
     .withDefaults(identity, PearlChainStyles.attrsLight(_, vAtt.wrap, eAtt))
     .apply(emb, vAtt.map(_.label).wrap)
@@ -47,9 +48,10 @@ end drawPearlChainFromFile
     OrderedCC.refineClustering(graph, clustering.wrap, c, 10)
   val (graph = cg, longEdges = long) =
     ClusterGraph.stripLongEdges(ClusterGraph.fromBuckets(graph, buckets.wrap))
-  val emb = ConGreedy(cg).mkPCEmbedding.copy(longEdges = long)
+  val cgi = ImproveClusters(cg).run()
+  val emb = ConGreedy(cgi).mkPCEmbedding.copy(longEdges = long)
   os.write.over(
-    os.pwd / s"${file.baseName}.svg",
-    draw(emb, labels.wrap).toString
+    os.pwd / s"${file.baseName}.html",
+    SvgUtils.wrapHtml(draw(emb, labels.wrap), file.baseName)
   )
 end drawPerfectChainFromFile

@@ -29,3 +29,11 @@ def timeIt[R](run: => R): (R, Double) =
 
 extension [T](xs: Array[T])
   def wrap = collection.immutable.ArraySeq.unsafeWrapArray(xs)
+
+extension [T](buf: scala.collection.mutable.ArrayBuffer[T])
+  def swapRemove(i: Int) =
+    if i == buf.length - 1 then buf.remove(buf.length - 1)
+    else
+      val res = buf(i)
+      buf(i) = buf.remove(buf.length - 1)
+      res

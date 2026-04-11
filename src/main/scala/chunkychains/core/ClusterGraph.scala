@@ -38,7 +38,14 @@ class ClusterGraph(base: SimpleGraph, vtx2cluster: IndexedSeq[Int]):
   def hasLongEdges =
     edges.exists(e => (cluster(e.from) - cluster(e.to)).abs > 1)
 
-  private[ClusterGraph] def rawMapping = vtx2cluster
+  def edgeRating =
+    val intra = edges.count(e => cluster(e.from) == cluster(e.to))
+    val inter = edges.count(e => (cluster(e.from) - cluster(e.to)).abs == 1)
+    val long = edges.count(e => (cluster(e.from) - cluster(e.to)).abs > 1)
+    (intra = intra, inter = inter, long = long)
+
+  def mapping = vtx2cluster
+  def asSimple = base
 end ClusterGraph
 
 object ClusterGraph:
@@ -54,6 +61,6 @@ object ClusterGraph:
         if (g.cluster(u) - g.cluster(v)).abs < 2 then buf += e
         else edges += e
       val simple = buf.mkGraphUnsafe(SimpleGraph.options.withNoMultiEdges)
-      (graph = ClusterGraph(simple, g.rawMapping), longEdges = edges.toSeq)
+      (graph = ClusterGraph(simple, g.mapping), longEdges = edges.toSeq)
     else (graph = g, longEdges = Seq.empty)
 end ClusterGraph
