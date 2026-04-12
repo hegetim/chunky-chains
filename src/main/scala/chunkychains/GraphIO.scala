@@ -2,51 +2,48 @@ package chunkychains
 
 import core.{SimpleGraph, ClusterGraph}, SimpleGraph.*
 
-import org.jgrapht.nio.gml, org.jgrapht.util.SupplierUtil,
-  org.jgrapht.graph as J, org.jgrapht.nio as IO
+import org.jgrapht.graph as J, org.jgrapht.nio as io
 
 import scala.jdk.CollectionConverters.*
 import collection.mutable
 
 object GraphIO:
-  def safeReadGml(path: os.Path) =
-    val gml = scala.util.Try:
-      readGml(path).simpleGraph
-    if gml.isFailure then
-      println(s"[FAILURE] ${path.baseName}.gml: ${gml.failed.get.getMessage()}")
-    gml
+  def safeReadGv(path: os.Path) =
+    val dot = scala.util.Try:
+      readGv(path).simpleGraph
+    if dot.isFailure then println(s"[FAILURE] ${path.baseName}: ${dot.failed.get.getMessage()}")
+    dot
 
-  def readGml(src: os.Path) =
-    val graphBuffer = J.SimpleGraph[Integer, J.DefaultEdge](
-      SupplierUtil.createIntegerSupplier(),
-      SupplierUtil.createDefaultEdgeSupplier(),
-      false
-    )
-    val importer = gml.GmlImporter[Integer, J.DefaultEdge]()
-    importer.setVertexFactory(identity)
+  def readGv(src: os.Path) =
+    val graphBuffer = J.SimpleGraph[Integer, J.DefaultEdge](classOf[J.DefaultEdge])
+    val importer = io.dot.DOTImporter[Integer, J.DefaultEdge]()
+    importer.setVertexFactory: s =>
+      s.toIntOption.getOrElse(sys.error(s"symbolic ids are unsupported: $s"))
     val vAttrs = mutable.HashMap.empty[Int, Attrs]
-    val eAttrs = mutable.HashMap.empty[J.DefaultEdge, Attrs]
     importer.addVertexAttributeConsumer: (pair, attr) =>
       vAttrs
         .getOrElseUpdate(pair.getFirst(), Attrs())
         .set(pair.getSecond(), attr.getValue())
+    val eAttrs = mutable.HashMap.empty[J.DefaultEdge, Attrs]
     importer.addEdgeAttributeConsumer: (pair, attr) =>
       eAttrs
         .getOrElseUpdate(pair.getFirst(), Attrs())
         .set(pair.getSecond(), attr.getValue())
+    val gAttrs = Attrs()
+    importer.addGraphAttributeConsumer: (key, attr) =>
+      gAttrs += key -> attr.getValue()
     importer.importGraph(graphBuffer, src.toIO)
-    val jg = graphBuffer
     val graph = SimpleGraph:
-      def mkLinks(id: Int) = jg
+      def mkLinks(id: Int) = graphBuffer
         .edgesOf(id)
         .asScala
         .map: e =>
-          val to = jg.getEdgeTarget(e).toInt
-          if to == id then jg.getEdgeSource(e).toInt else to
+          val to = graphBuffer.getEdgeTarget(e).toInt
+          if to == id then graphBuffer.getEdgeSource(e).toInt else to
         .toSeq
-      val n = jg.vertexSet().size()
+      val n = graphBuffer.vertexSet().size()
       val vertices = mutable.ArrayBuffer.fill(n)(Vertex(-1, Seq.empty))
-      for id <- jg.vertexSet().asScala do vertices(id) = Vertex(id, mkLinks(id))
+      for id <- graphBuffer.vertexSet().asScala do vertices(id) = Vertex(id, mkLinks(id))
       vertices.toIndexedSeq
     val vAttrsSeq =
       val zero = Attrs()
@@ -55,20 +52,22 @@ object GraphIO:
       res.wrap
     val eAttrsResolved = eAttrs
       .map: (e, a) =>
-        Edge(jg.getEdgeSource(e), jg.getEdgeTarget(e)).undirected -> a
+        Edge(graphBuffer.getEdgeSource(e), graphBuffer.getEdgeTarget(e)).undirected -> a
       .toMap
 
-    ProtoGraph(graph, vAttrsSeq, eAttrsResolved)
-  end readGml
+    ProtoGraph(graph, vAttrsSeq, eAttrsResolved, gAttrs)
+  end readGv
 
   class ProtoGraph private[GraphIO] (
       g: SimpleGraph,
       va: IndexedSeq[Attrs],
-      ea: Map[Edge, Attrs]
+      ea: Map[Edge, Attrs],
+      ga: Attrs
   ):
     def simpleGraph = g
     def vertexAttributes = va
     def edgeAttributes = ea
+    def graphAttributes = ga
     def vertexLabels = vertexAttributes.map(_.label)
     def clusterGraph =
       val mapping = vertexAttributes.map(_.bucket)
@@ -76,37 +75,34 @@ object GraphIO:
       ClusterGraph(g, mapping)
   end ProtoGraph
 
-  def writeGml(
+  def writeGv(
       g: ClusterGraph,
-      vtxAttrs: Map[Int, Attrs],
-      edgeAttrs: Map[Edge, Attrs]
+      vtxAttrs: IndexedSeq[Attrs],
+      edgeAttrs: Map[Edge, Attrs],
+      graphAttrs: Attrs
   ) =
-    import gml.GmlExporter.Parameter.*
-    val buf = J.SimpleDirectedGraph[Integer, J.DefaultEdge](
-      SupplierUtil.createIntegerSupplier(),
-      SupplierUtil.createDefaultEdgeSupplier(),
-      false
-    )
+    val buf = J.SimpleGraph[Integer, J.DefaultEdge](classOf[J.DefaultEdge])
     (0 until g.numberOfVertices).foreach: v =>
       buf.addVertex(v)
       vtxAttrs(v) += "bucket" -> g.cluster(v).toString
     g.edges.foreach(e => buf.addEdge(e.from, e.to))
-    val ex = gml.GmlExporter[Integer, J.DefaultEdge](IO.IntegerIdProvider(0))
-    ex.setParameter(EXPORT_VERTEX_LABELS, true)
-    ex.setParameter(EXPORT_CUSTOM_VERTEX_ATTRIBUTES, true)
-    ex.setParameter(EXPORT_CUSTOM_EDGE_ATTRIBUTES, true)
+    val ex = io.dot.DOTExporter[Integer, J.DefaultEdge](_.toString)
     ex.setVertexAttributeProvider: vertexId =>
-      val map: java.util.Map[String, IO.Attribute] = java.util.HashMap()
-      vtxAttrs(vertexId).foreach: (key, value) =>
-        map.put(key, IO.DefaultAttribute.createAttribute(value))
+      val map: java.util.Map[String, io.Attribute] = java.util.HashMap()
+      for (key, value) <- vtxAttrs(vertexId) do
+        map.put(key, io.DefaultAttribute.createAttribute(value))
       map
     ex.setEdgeAttributeProvider: edge =>
-      val map: java.util.Map[String, IO.Attribute] = java.util.HashMap()
-      edgeAttrs(Edge(buf.getEdgeSource(edge), buf.getEdgeTarget(edge))).foreach:
-        (key, value) => map.put(key, IO.DefaultAttribute.createAttribute(value))
+      val map: java.util.Map[String, io.Attribute] = java.util.HashMap()
+      for (key, value) <- edgeAttrs(Edge(buf.getEdgeSource(edge), buf.getEdgeTarget(edge))) do
+        map.put(key, io.DefaultAttribute.createAttribute(value))
+      map
+    ex.setGraphAttributeProvider: () =>
+      val map: java.util.Map[String, io.Attribute] = java.util.HashMap()
+      for (key, value) <- graphAttrs do map.put(key, io.DefaultAttribute.createAttribute(value))
       map
     val out = java.io.StringWriter()
     ex.exportGraph(buf, out)
     out.toString()
-  end writeGml
+  end writeGv
 end GraphIO

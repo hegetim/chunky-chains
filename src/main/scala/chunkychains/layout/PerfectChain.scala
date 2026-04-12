@@ -9,7 +9,7 @@ import core.SimpleGraph, SimpleGraph.*, PerfectChain.*, MatrixTools.*
 import CuthillMcKee as CM
 
 @main def lzero(path: os.Path) =
-  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
+  val graph = GraphIO.safeReadGv(path).getOrElse(sys.exit(1))
 
   val lspath = longestShortestPath(graph)
   val forest = mkConnectingForest(graph, lspath)
@@ -30,7 +30,7 @@ import CuthillMcKee as CM
 end lzero
 
 @main def lzero2(path: os.Path, binCapacity: Int) =
-  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
+  val graph = GraphIO.safeReadGv(path).getOrElse(sys.exit(1))
   val mlt = maxLeafTree(graph)
   val bfst = bfsSpanningTree(graph, graph.vertices.maxBy(_.degree).id)
   val cm = CM.bruteForceStart(graph)
@@ -57,7 +57,7 @@ end lzero
 end lzero2
 
 @main def lzero_lsp(path: os.Path, binCapacity: Int) =
-  val graph = GraphIO.safeReadGml(path).getOrElse(sys.exit(1))
+  val graph = GraphIO.safeReadGv(path).getOrElse(sys.exit(1))
   val lspath = longestShortestPath(graph)
   val forest = mkConnectingForest(graph, lspath)
   println(s"lspath-size: ${{ lspath.size }}")

@@ -10,25 +10,23 @@ class Adaptive private[Adaptive] (
     f: IndexedSeq[Int],
     bw: Int,
     capacity: Int,
-    seed: Long
+    seed: Long,
+    rec: (g: SimpleGraph, seed: Long) => Adaptive
 ):
+  val inverted = Adaptive.inverted(f)
+
   def isCritical(e: Edge) = (f(e.from) - f(e.to)).abs == bw
 
   def randomCritEdge() =
     val rnd = util.Random(seed)
     rnd.shuffle(graph.edges).find(isCritical).get
 
-  val inverted =
-    val res = Array.fill(f.length)(-1)
-    for (i, j) <- f.zipWithIndex do res(i) = j
-    res.toIndexedSeq
-
   def quality = OrderedCC(graph, capacity, inverted).objVal
 
   // todo intermediate result might be better than the final solution :(
   // see topozoo -> Marnet c=3
   def ccOrder(): IndexedSeq[Int] =
-    // println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
+    println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
     if quality >= graph.numberOfEdges then inverted
     else
       val buf = GraphBuffer(graph)
@@ -37,18 +35,16 @@ class Adaptive private[Adaptive] (
         buf.mkGraphUnsafe(options.withNoMultiEdges)
       ) match
         case Seq()    => sys.error("a graph must have at least one component")
-        case Seq(one) =>
-          Adaptive
-            .useNCHC(one.asGraph, capacity, util.Random(seed).nextLong())
-            .ccOrder()
+        case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
+        // Adaptive.useNCHC(one.asGraph, capacity, util.Random(seed).nextLong()).ccOrder()
         case more =>
           val rnd = util.Random(seed)
           val ord = mutable.ArrayBuffer.empty[Int]
           for cc <- more do
             val partOrder =
               if cc.asGraph.numberOfVertices <= 1 then IndexedSeq(0)
-              else
-                Adaptive.useNCHC(cc.asGraph, capacity, rnd.nextLong()).ccOrder()
+              else rec(cc.asGraph, rnd.nextLong()).ccOrder()
+              // Adaptive.useNCHC(cc.asGraph, capacity, rnd.nextLong()).ccOrder()
             ord ++= partOrder.map(cc.formerly)
           ord.toIndexedSeq
       end match
@@ -58,10 +54,20 @@ class Adaptive private[Adaptive] (
 end Adaptive
 
 object Adaptive:
-  def useNCHC(graph: SimpleGraph, c: Int, seed: Long) =
+  def useNCHC(graph: SimpleGraph, c: Int, seed: Long): Adaptive =
     val nchc = NodeCentroidHillClimbing(graph)
     val bw = nchc.run().bw
-    Adaptive(graph, nchc.coloring, bw, c, seed)
+    Adaptive(graph, nchc.coloring, bw, c, seed, useNCHC(_, c, _))
+
+  def useCMK(graph: SimpleGraph, c: Int, seed: Long): Adaptive =
+    val cmk = CuthillMcKee.bruteForceStart(graph)
+    Adaptive(graph, inverted(cmk.order), cmk.bandwidth, c, seed, useCMK(_, c, _))
+
+  def inverted(f: IndexedSeq[Int]) =
+    val res = Array.fill(f.length)(-1)
+    for (i, j) <- f.zipWithIndex do res(i) = j
+    res.wrap
+end Adaptive
 
 // @main def adaptiveHeuristic(gmlPath: os.Path, c: Int) =
 //   val graph = GraphIO.readGml(gmlPath.toIO).graph

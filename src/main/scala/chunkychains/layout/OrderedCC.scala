@@ -7,10 +7,10 @@ import org.apache.commons.math3.linear.*
 import collection.immutable.ArraySeq
 import collection.mutable
 
-import core.SimpleGraph, SimpleGraph.*, OrderedCC.*, MatrixTools.*
+import core.{SimpleGraph, ClusterGraph}, SimpleGraph.*, OrderedCC.*, MatrixTools.*
 
 @main def orderedCCTest(gmlPath: os.Path) =
-  val graph = GraphIO.safeReadGml(gmlPath).get
+  val graph = GraphIO.safeReadGv(gmlPath).get
   val bfso = bfsOrder(graph)
   println(s"bfs bw=${bandwidth(graph, bfso)}")
 
@@ -57,7 +57,7 @@ end mkResultLine
 
   for
     gml <- os.list(inPath).filter(_.ext == "gml");
-    graph <- GraphIO.safeReadGml(gml).toOption
+    graph <- GraphIO.safeReadGv(gml).toOption
     name = gml.baseName
     _ =
       println:
@@ -75,8 +75,7 @@ end mkResultLine
     binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
   do
     val (order, t2) =
-      if ord.isEmpty then
-        timeIt(Adaptive.useNCHC(graph, binSize, 0x99c0ffee).ccOrder())
+      if ord.isEmpty then timeIt(Adaptive.useNCHC(graph, binSize, 0x99c0ffee).ccOrder())
       else ord -> 0.0
     val ((objVal = obj, binSizes = bins), t3) =
       timeIt(OrderedCC(graph, binSize, order))
@@ -173,4 +172,11 @@ object OrderedCC:
     val res = mkBuckets(order, binSizes)
     (objVal = objVal, buckets = res)
   end refineClustering
+
+  def refineClustering(cg: ClusterGraph, capacity: Int, seed: Long) =
+    val order = orderFromBuckets(cg.mapping, seed)
+    val (objVal = objVal, binSizes = binSizes) = apply(cg.asSimple, capacity, order)
+    val res = mkBuckets(order, binSizes)
+    (objVal = objVal, buckets = res)
+
 end OrderedCC

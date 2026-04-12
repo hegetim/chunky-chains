@@ -2,22 +2,39 @@ package chunkychains
 
 import core.ClusterGraph
 import layout.*
-import draw.{PearlChainDrawing, PearlChainEmbedding, PearlChainStyles, SvgUtils}
+import draw.{PearlChainDrawing, PearlChainStyles, SvgUtils}
 
-import Main.*
+private val seed = 0x99c0ffee
 
-object Main:
-  def parseInput(file: os.Path) = GraphIO.readGml(file)
-
-  def draw(emb: PearlChainEmbedding, labels: IndexedSeq[String]) =
-    PearlChainDrawing.withDefaults(emb, labels).mkSvg
-end Main
-
-@main def drawPearlChainFromFile(file: os.Path, c: Int) =
-  val in = Main.parseInput(file)
-  val order = NodeCentroidHillClimbing(in.simpleGraph).run().order
+@main def orderedBucketIntegrity(mode: String, path: os.Path, c: Int, out: os.Path) =
+  val in = GraphIO.readGv(path)
+  val order = mode match
+    case "bfs"   => OrderedCC.bfsOrder(in.simpleGraph)
+    case "pca"   => OrderedCC.pcaOrder(in.simpleGraph)
+    case "cmk"   => CuthillMcKee.bruteForceStart(in.simpleGraph).order
+    case "nchc"  => NodeCentroidHillClimbing(in.simpleGraph).run().order
+    case "cmk*"  => Adaptive.useCMK(in.simpleGraph, c, seed).ccOrder()
+    case "nchc*" => Adaptive.useNCHC(in.simpleGraph, c, seed).ccOrder()
   val (binSizes = binSizes) = OrderedCC(in.simpleGraph, c, order)
   val buckets = OrderedCC.mkBuckets(order, binSizes)
+  val cg = ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
+  in.graphAttributes += "bucketCap" -> c.toString
+  val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+  os.write.over(out, dot)
+end orderedBucketIntegrity
+
+@main def branchingBucketWidth(path: os.Path, out: os.Path) =
+  val in = GraphIO.readGv(path)
+  val (c = c, clustering = clustering) = PerfectChain.binSearchMinC(in.simpleGraph)
+  val cg = ClusterGraph.fromBuckets(in.simpleGraph, clustering.wrap)
+  in.graphAttributes += "bucketCap" -> c.toString
+  val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+  os.write.over(out, dot)
+
+@main def drawPearlChainFromFile(file: os.Path, out: os.Path) =
+  val in = GraphIO.readGv(file)
+  val c = in.graphAttributes.bucketCapacity
+  val (buckets = buckets) = OrderedCC.refineClustering(in.clusterGraph, c, seed)
   val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges:
     ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
   val cgi = ImproveClusters(cg).run()
@@ -26,24 +43,5 @@ end Main
     PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
   val svg =
     PearlChainDrawing.withDefaults(c => c, styles)(emb, in.vertexLabels).mkSvg
-  os.write.over(
-    os.pwd / s"${file.baseName}.html",
-    SvgUtils.wrapHtml(svg, file.baseName)
-  )
+  os.write.over(out, SvgUtils.wrapHtml(svg, file.baseName))
 end drawPearlChainFromFile
-
-@main def drawPerfectChainFromFile(file: os.Path) =
-  val in = Main.parseInput(file)
-  val (c = c, clustering = clustering) =
-    PerfectChain.binSearchMinC(in.simpleGraph)
-  val (buckets = buckets) =
-    OrderedCC.refineClustering(in.simpleGraph, clustering.wrap, c, 0x99c0ffee)
-  val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges:
-    ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
-  val cgi = ImproveClusters(cg).run()
-  val emb = ConGreedy(cgi).mkPCEmbedding.copy(longEdges = long)
-  os.write.over(
-    os.pwd / s"${file.baseName}.html",
-    SvgUtils.wrapHtml(draw(emb, in.vertexLabels), file.baseName)
-  )
-end drawPerfectChainFromFile

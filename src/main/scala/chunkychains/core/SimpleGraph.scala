@@ -44,10 +44,10 @@ object SimpleGraph:
     def originalId = attrs.get("origId").flatMap(_.toIntOption).getOrElse(-1)
     def bucket = attrs.get("bucket").flatMap(_.toIntOption).getOrElse(-1)
     def edgeColor = attrs.get("edge_color").getOrElse("")
-    def originalSource =
-      attrs.get("origSrc").flatMap(_.toIntOption).getOrElse(-1)
-    def originalTarget =
-      attrs.get("origTrg").flatMap(_.toIntOption).getOrElse(-1)
+    def originalSource = attrs.get("origSrc").flatMap(_.toIntOption).getOrElse(-1)
+    def originalTarget = attrs.get("origTrg").flatMap(_.toIntOption).getOrElse(-1)
+    def direction = attrs.get("dir").flatMap(Direction.parse).getOrElse(Direction.Undirected)
+    def bucketCapacity = attrs.get("bucketCap").flatMap(_.toIntOption).getOrElse(-1)
   end Attrs
 
   case class Vertex(id: Int, neighbors: Seq[Int]):
@@ -58,6 +58,13 @@ object SimpleGraph:
     def flipped = Edge(to, from)
   case class WeightedEdge(from: Int, to: Int, weight: Double):
     def unweighted = Edge(from, to)
+  enum Direction:
+    case Incoming, Outgoing, Undirected
+  object Direction:
+    def parse(s: String) = PartialFunction.condOpt(s):
+      case "incoming"   => Incoming
+      case "outgoing"   => Outgoing
+      case "undirected" => Undirected
 
   case class Options(
       noIsolatedVertices: Boolean,

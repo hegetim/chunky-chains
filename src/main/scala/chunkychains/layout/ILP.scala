@@ -4,13 +4,13 @@ package layout
 import collection.{BitSet, mutable}
 import core.SimpleGraph, SimpleGraph.*, ILP.*
 
-@main def gml2lp(inPath: os.Path, outPath: os.Path) =
+@main def gv2lp(inPath: os.Path, outPath: os.Path) =
   if !os.isDir(outPath) then sys.error(s"$outPath is not a directory")
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
   for
-    gml <- os.list(inPath).filter(_.ext == "gml");
-    graph <- GraphIO.safeReadGml(gml).toOption
+    gml <- os.list(inPath).filter(_.ext == "gv");
+    graph <- GraphIO.safeReadGv(gml).toOption
     binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
   do
     // val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
@@ -28,7 +28,7 @@ import core.SimpleGraph, SimpleGraph.*, ILP.*
     )
     os.write(outPath / s"$taskname.ord", branchPrio(taskname, graph, binSize))
   end for
-end gml2lp
+end gv2lp
 
 object ILP:
   def x(i: Int, v: Vertex) = s"x${i}_${v.id}"
@@ -47,8 +47,8 @@ object ILP:
   def binExclusivity(g: SimpleGraph, lambda: Int) = g.vertices.map: v =>
     (0 until lambda).map(x(_, v)).mkString(" ", " + ", " = 1")
 
-  def binCapacity(g: SimpleGraph, c: Int, lambda: Int) = (0 until lambda).map:
-    i => g.vertices.map(x(i, _)).mkString(" ", " + ", s" <= $c")
+  def binCapacity(g: SimpleGraph, c: Int, lambda: Int) = (0 until lambda).map: i =>
+    g.vertices.map(x(i, _)).mkString(" ", " + ", s" <= $c")
 
   def breakSymmetries(g: SimpleGraph, c: Int) =
     val tau = (g.numberOfVertices + c - 1) / c
