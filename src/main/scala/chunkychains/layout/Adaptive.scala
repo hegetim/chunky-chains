@@ -63,6 +63,16 @@ object Adaptive:
     val cmk = CuthillMcKee.bruteForceStart(graph)
     Adaptive(graph, inverted(cmk.order), cmk.bandwidth, c, seed, useCMK(_, c, _))
 
+  def usePCA(graph: SimpleGraph, c: Int, seed: Long): Adaptive =
+    val pca = OrderedCC.pcaOrder(graph)
+    val bw = SimpleGraph.bandwidth(graph, pca)
+    Adaptive(graph, inverted(pca), bw, c, seed, usePCA(_, c, _))
+
+  def useBFS(graph: SimpleGraph, c: Int, seed: Long): Adaptive =
+    val bfs = OrderedCC.bfsOrder(graph)
+    val bw = SimpleGraph.bandwidth(graph, bfs)
+    Adaptive(graph, inverted(bfs), bw, c, seed, useBFS(_, c, _))
+
   def inverted(f: IndexedSeq[Int]) =
     val res = Array.fill(f.length)(-1)
     for (i, j) <- f.zipWithIndex do res(i) = j

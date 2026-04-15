@@ -6,8 +6,7 @@ import core.SimpleGraph, SimpleGraph.{GraphBuffer, Edge, Vertex}
 import Vec2D.fromPolar
 import SvgUtils.FontSettings
 
-import scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
-  scalatags.Text.svgAttrs.*
+import scalatags.Text.implicits.*, scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
 
 import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
@@ -78,12 +77,11 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     val psi =
       (toPhi - fromPhi + 2 * pi) % (2 * pi) min (fromPhi - toPhi + 2 * pi) % (2 * pi)
     val l = 4 * radius * tan(psi / 2) / 3 * tan((pi - psi) / 4)
-    val o = 1 + 0.5 * sin(
+    val o = 1 + 0.618 * sin(
       if outgoing then (toPhi - 1.5 * pi) * signum(cos(fromPhi))
       else (fromPhi - 0.5 * pi) * signum(-cos(toPhi))
     )
-    if outgoing then
-      s"c ${-from.unit * l} ${to - from - Vec2D(0, l * o)} ${to - from}"
+    if outgoing then s"c ${-from.unit * l} ${to - from - Vec2D(0, l * o)} ${to - from}"
     else s"c ${Vec2D(0, l * o)} ${to - from - (to.unit * l)} ${to - from}"
   end pseudoArc
 
@@ -99,8 +97,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     val pt1 = pseudoArc(fromPhi, midPhi, outgoing = true)
     val pt2 = pseudoArc(2 * pi - midPhi, toPhi, outgoing = false)
     SvgFrag(
-      frag =
-        path(css.shortEdgeClasses(e), d := s"M ${from + top} $pt1 v $dy $pt2"),
+      frag = path(css.shortEdgeClasses(e), d := s"M ${from + top} $pt1 v $dy $pt2"),
       bbCenter = top + Vec2D(0, radius + 0.5 * dy),
       bbSpan = Vec2D(radius, 2 * radius)
     )
@@ -214,7 +211,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
         phi = (phi + edgeSpan) % (2 * pi)
         for edge <- emb.edgesAtVertexOrdered(u) do
           edgeParts.updateWith(edge.undirected):
-            case None => Some(PartialEdge(center, HasStart(phi)))
+            case None                                    => Some(PartialEdge(center, HasStart(phi)))
             case Some(PartialEdge(t, HasStart(fromPhi))) =>
               edgeArcs += intraClusterEdge(edge, fromPhi, phi, t)
               None

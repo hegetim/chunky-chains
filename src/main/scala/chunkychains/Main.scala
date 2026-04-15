@@ -13,6 +13,8 @@ private val seed = 0x99c0ffee
     case "pca"   => OrderedCC.pcaOrder(in.simpleGraph)
     case "cmk"   => CuthillMcKee.bruteForceStart(in.simpleGraph).order
     case "nchc"  => NodeCentroidHillClimbing(in.simpleGraph).run().order
+    case "bfs*"  => Adaptive.useBFS(in.simpleGraph, c, seed).ccOrder()
+    case "pca*"  => Adaptive.usePCA(in.simpleGraph, c, seed).ccOrder()
     case "cmk*"  => Adaptive.useCMK(in.simpleGraph, c, seed).ccOrder()
     case "nchc*" => Adaptive.useNCHC(in.simpleGraph, c, seed).ccOrder()
   val (binSizes = binSizes) = OrderedCC(in.simpleGraph, c, order)

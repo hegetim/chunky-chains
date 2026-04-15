@@ -23,7 +23,7 @@ import GurobiSolution.*
   println(results.mkString("\n"))
 end gurobi2csv
 
-@main def gurobi2gml(graphPath: os.Path, solPath: os.Path, out: os.Path) =
+@main def gurobi2gv(graphPath: os.Path, solPath: os.Path, out: os.Path) =
   val in = GraphIO.readGv(graphPath)
   val vars = gurobiVars(read[ujson.Value](os.read(solPath)))
   val (cg, c) = xVars2cg(in.simpleGraph, vars.toSeq)

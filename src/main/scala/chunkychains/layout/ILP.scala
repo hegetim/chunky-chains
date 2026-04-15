@@ -9,23 +9,22 @@ import core.SimpleGraph, SimpleGraph.*, ILP.*
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
   for
-    gml <- os.list(inPath).filter(_.ext == "gv");
-    graph <- GraphIO.safeReadGv(gml).toOption
-    binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
+    dot <- os.list(inPath).filter(_.ext == "gv");
+    graph <- GraphIO.safeReadGv(dot).toOption
+    // binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
+    binSize <- Seq(4, 8, 12)
   do
     // val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
     println:
-      s"[SUCCESS] ${gml.baseName}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binSize"
-    val taskname = s"${gml.baseName}_c${binSize}"
-    os.write(
-      outPath / s"$taskname.lp",
-      mkChunkyChainIlpMax2(
-        graph,
-        binSize,
-        useSecondaryObjective = false,
-        useSymmetryConstraints = false
-      )
+      s"[SUCCESS] ${dot.baseName}.gv: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binSize"
+    val taskname = s"${dot.baseName}_c${binSize}"
+    val ilp = mkChunkyChainIlpMax2(
+      graph,
+      binSize,
+      useSecondaryObjective = false,
+      useSymmetryConstraints = false
     )
+    os.write(outPath / s"$taskname.lp", ilp)
     os.write(outPath / s"$taskname.ord", branchPrio(taskname, graph, binSize))
   end for
 end gv2lp
