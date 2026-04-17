@@ -3,7 +3,9 @@ package layout
 
 import core.SimpleGraph, SimpleGraph.{Edge, GraphBuffer, options}
 import core.ConnectedComponent
-import collection.mutable
+import Adaptive.pickAtRandom
+
+import collection.mutable, annotation.tailrec
 
 class Adaptive private[Adaptive] (
     graph: SimpleGraph,
@@ -21,30 +23,46 @@ class Adaptive private[Adaptive] (
     val rnd = util.Random(seed)
     rnd.shuffle(graph.edges).find(isCritical).get
 
+  def critEdgeDeg() =
+    graph.edges.maxBy: e =>
+      val ebw = (f(e.from) - f(e.to)).abs
+      val (fd, td) = graph(e.from).degree -> graph(e.to).degree
+      ebw -> (fd - 1) * (td - 1)
+
+  def edgeScore(e: Edge) =
+    val ebw = (f(e.from) - f(e.to)).abs
+    val (fd, td) = graph(e.from).degree -> graph(e.to).degree
+    ebw * ebw + (fd - 1) * (td - 1)
+
+  def pickGoodEdge() =
+    val rnd = util.Random(seed)
+    val sum = graph.edges.map(edgeScore).sum
+    pickAtRandom(graph.edges, rnd, edgeScore(_).toDouble / sum)
+
   def quality = OrderedCC(graph, capacity, inverted).objVal
 
   // todo intermediate result might be better than the final solution :(
   // see topozoo -> Marnet c=3
-  def ccOrder(): IndexedSeq[Int] =
+  def ccOrder(depthLimit: Int = -1): IndexedSeq[Int] =
     println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
-    if quality >= graph.numberOfEdges then inverted
+    if depthLimit == 0 || quality >= graph.numberOfEdges then inverted
     else
       val buf = GraphBuffer(graph)
-      buf -= randomCritEdge()
+      // buf -= randomCritEdge()
+      // buf -= pickGoodEdge()
+      buf -= critEdgeDeg()
       ConnectedComponent.splitIntoComponents(
         buf.mkGraphUnsafe(options.withNoMultiEdges)
       ) match
         case Seq()    => sys.error("a graph must have at least one component")
-        case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
-        // Adaptive.useNCHC(one.asGraph, capacity, util.Random(seed).nextLong()).ccOrder()
-        case more =>
+        case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder(depthLimit - 1)
+        case more     =>
           val rnd = util.Random(seed)
           val ord = mutable.ArrayBuffer.empty[Int]
           for cc <- more do
             val partOrder =
               if cc.asGraph.numberOfVertices <= 1 then IndexedSeq(0)
-              else rec(cc.asGraph, rnd.nextLong()).ccOrder()
-              // Adaptive.useNCHC(cc.asGraph, capacity, rnd.nextLong()).ccOrder()
+              else rec(cc.asGraph, rnd.nextLong()).ccOrder(depthLimit - 1)
             ord ++= partOrder.map(cc.formerly)
           ord.toIndexedSeq
       end match
@@ -77,10 +95,14 @@ object Adaptive:
     val res = Array.fill(f.length)(-1)
     for (i, j) <- f.zipWithIndex do res(i) = j
     res.wrap
-end Adaptive
 
-// @main def adaptiveHeuristic(gmlPath: os.Path, c: Int) =
-//   val graph = GraphIO.readGml(gmlPath.toIO).graph
-//   val order = Adaptive.useNCHC(graph, c, 0x99c0ffee).ccOrder()
-//   val res = OrderedCC(graph, c, order)
-//   println(s"obj=${res.objVal}")
+  def pickAtRandom[T](ts: Seq[T], rnd: util.Random, p: T => Double): T =
+    val r = rnd.nextDouble()
+    @tailrec def go(cumul: Double, rem: Seq[T]): T = rem match
+      case t +: next =>
+        val cc = cumul + p(t)
+        if r < cc then t else go(cc, next)
+      case _ => ts.last
+    go(0, ts)
+
+end Adaptive

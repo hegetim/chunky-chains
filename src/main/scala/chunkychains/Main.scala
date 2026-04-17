@@ -47,3 +47,6 @@ end orderedBucketIntegrity
     PearlChainDrawing.withDefaults(c => c, styles)(emb, in.vertexLabels).mkSvg
   os.write.over(out, SvgUtils.wrapHtml(svg, file.baseName))
 end drawPearlChainFromFile
+
+@main def debug =
+  GraphIO.readGv("/home/tim/phd/chunky-chains-data/bench/Garr201201.gv")

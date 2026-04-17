@@ -35,8 +35,8 @@ object GurobiSolution:
   case class SolutionInfo(
       Status: Int,
       Runtime: Double,
-      ObjVal: Double,
-      ObjBound: Double
+      ObjVal: Option[Double] = None,
+      ObjBound: Option[Double] = None
   ) derives ReadWriter:
     def showStatus = Status match
       case 2         => "optimal"
@@ -48,8 +48,8 @@ object GurobiSolution:
 
     inline def status = Status
     inline def runtime = Runtime
-    inline def objVal = ObjVal
-    inline def objBound = ObjBound
+    inline def objVal = ObjVal.fold("n/a")(_.toString)
+    inline def objBound = ObjBound.fold("n/a")(_.toString)
   end SolutionInfo
 
   object SolutionInfo:

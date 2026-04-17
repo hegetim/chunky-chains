@@ -26,9 +26,10 @@ object GraphIO:
         .set(pair.getSecond(), attr.getValue())
     val eAttrs = mutable.HashMap.empty[J.DefaultEdge, Attrs]
     importer.addEdgeAttributeConsumer: (pair, attr) =>
-      eAttrs
-        .getOrElseUpdate(pair.getFirst(), Attrs())
-        .set(pair.getSecond(), attr.getValue())
+      if pair.getFirst != null then
+        eAttrs
+          .getOrElseUpdate(pair.getFirst(), Attrs())
+          .set(pair.getSecond(), attr.getValue())
     val gAttrs = Attrs()
     importer.addGraphAttributeConsumer: (key, attr) =>
       gAttrs += key -> attr.getValue()

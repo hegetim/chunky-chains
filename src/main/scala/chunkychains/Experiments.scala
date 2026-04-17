@@ -1,0 +1,62 @@
+package chunkychains
+
+import core.SimpleGraph
+import layout.{Adaptive, OrderedCC, CuthillMcKee, NodeCentroidHillClimbing, PerfectChain}
+
+import collection.mutable
+
+private def mkResultLine(
+    filename: String,
+    graph: SimpleGraph,
+    mode: String,
+    runtime: Double,
+    binSize: Int,
+    obj: Double,
+    order: IndexedSeq[Int],
+    binSizes: IndexedSeq[Int]
+) =
+  var i = 0
+  val bins = (for size <- binSizes yield
+    i += size
+    order.slice(i - size, i).mkString(",")
+  ).mkString("|")
+  s"$filename;${graph.numberOfVertices};${graph.numberOfEdges};$mode;$binSize;$runtime;$obj;$bins"
+end mkResultLine
+
+@main def heuristic(inPath: os.Path) =
+  if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
+
+  val seed = 0x99c0ffee
+  val results = mutable.ArrayBuffer("file;n;m;mode;c;runtime;obj;bins")
+
+  for
+    dot <- os.list(inPath).filter(_.ext == "gv");
+    graph <- GraphIO.safeReadGv(dot).toOption
+    name = dot.baseName
+    _ = println(s"[SUCCESS] ${name}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges}")
+    // binCap = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
+    binCap <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
+    // depthLimit = graph.numberOfEdges / 10
+    depthLimit = -1
+    // binCap <- Seq(4, 8, 12)
+    (mode, mkOrder) <- Seq(
+      "bfs" -> (() => OrderedCC.bfsOrder(graph)),
+      "pca" -> (() => OrderedCC.pcaOrder(graph)),
+      "cmk" -> (() => CuthillMcKee.bruteForceStart(graph).order),
+      "nchc" -> (() => NodeCentroidHillClimbing(graph).run().order.toIndexedSeq),
+      "bfs*" -> (() => Adaptive.useBFS(graph, binCap, seed).ccOrder(depthLimit)),
+      "pca*" -> (() => Adaptive.usePCA(graph, binCap, seed).ccOrder(depthLimit)),
+      "cmk*" -> (() => Adaptive.useCMK(graph, binCap, seed).ccOrder(depthLimit)),
+      "nchc*" -> (() => Adaptive.useNCHC(graph, binCap, seed).ccOrder(depthLimit))
+    )
+  do
+    println(s"--> c=$binCap $mode")
+    val ((objVal = obj), time) = timeIt(OrderedCC(graph, binCap, mkOrder()))
+    results += mkResultLine(name, graph, mode, time, binCap, obj, IndexedSeq(), IndexedSeq())
+  end for
+
+  os.write.over(
+    os.pwd / s"${inPath.baseName}_heuristic.csv",
+    results.mkString("\n")
+  )
+end heuristic

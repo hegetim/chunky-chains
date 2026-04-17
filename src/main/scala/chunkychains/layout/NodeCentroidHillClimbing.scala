@@ -29,8 +29,7 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
       w(v) += f(u)
       c(v) += 1
     for i <- 0 until g.numberOfVertices do w(i) = w(i) / c(i)
-    for (v, i) <- (0 until g.numberOfVertices).sortBy(w(_)).zipWithIndex do
-      f(v) = i
+    for (v, i) <- (0 until g.numberOfVertices).sortBy(w(_)).zipWithIndex do f(v) = i
   end nodeCentroids
 
   private def isCrit(bw: Int, v: Int) =
@@ -88,14 +87,14 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
     (bw = bandwidth, order = order.wrap)
   end run
 
-  private val stack = mutable.ArrayBuffer.empty[(Int, Array[Int])]
+  private val stack = mutable.ArrayDeque.empty[(Int, Array[Int])]
   def stash() =
     stack += bandwidth -> f.clone()
     bestBw = bestBw min bandwidth
   def restoreIfBetter() =
     var bestBw = bandwidth
     while stack.nonEmpty do
-      val (bw, ff) = stack.remove(stack.size - 1)
+      val (bw, ff) = stack.removeLast()
       if bw < bestBw then
         Array.copy(ff, 0, f, 0, f.length)
         bestBw = bw
