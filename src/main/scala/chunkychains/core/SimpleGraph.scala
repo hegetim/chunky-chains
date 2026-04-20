@@ -147,6 +147,8 @@ object SimpleGraph:
       halfEdges += e
       halfEdges += e.flipped
 
+    def +=(e: (from: Int, to: Int)) = addEdge(e.from, e.to)
+
     def ++=(es: Seq[Edge]) = es.foreach(this += _)
 
     def removeEdge(from: Int, to: Int) = this -= Edge(from, to)
@@ -158,6 +160,8 @@ object SimpleGraph:
       if in >= 0 then halfEdges.remove(in)
 
     def --=(es: Seq[Edge]) = es.foreach(this -= _)
+
+    def numberOfVertices = size
 
     private def mkVertices =
       halfEdges.sortInPlace()

@@ -2,17 +2,17 @@ package chunkychains
 package layout
 
 import collection.{BitSet, mutable}
-import core.SimpleGraph, SimpleGraph.*, ILP.*
+import core.{ClusterGraph, SimpleGraph}, SimpleGraph.*, ILP.*
 
-@main def gv2lp(inPath: os.Path, outPath: os.Path) =
+@main def gv2lp(inPath: os.Path, outPath: os.Path, mipStartMode: String = "none") =
   if !os.isDir(outPath) then sys.error(s"$outPath is not a directory")
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
   for
     dot <- os.list(inPath).filter(_.ext == "gv");
     graph <- GraphIO.safeReadGv(dot).toOption
-    // binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
-    binSize <- Seq(4, 8, 12)
+    binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
+  // binSize <- Seq(4, 8, 12)
   do
     // val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
     println:
@@ -26,6 +26,9 @@ import core.SimpleGraph, SimpleGraph.*, ILP.*
     )
     os.write(outPath / s"$taskname.lp", ilp)
     os.write(outPath / s"$taskname.ord", branchPrio(taskname, graph, binSize))
+    if mipStartMode != "none" then
+      val cg = Algos.arrangeHeur(graph, binSize, mipStartMode)
+      os.write(outPath / s"$taskname.mst", mipStart(taskname, cg, binSize))
   end for
 end gv2lp
 
@@ -201,6 +204,15 @@ object ILP:
     val lines = for v <- g.vertices; i <- 0 until lambda
     yield s"${x(i, v)} ${v.degree}"
     lines.mkString(s"# Branch Priority File $filename\n", "\n", "")
+
+  def mipStart(filename: String, g: ClusterGraph, c: Int) =
+    val lambda = binBound(g.asSimple, c)
+    val (intra, inter, _) = g.edgeRating
+    val xLines = for v <- g.vertices; i <- 0 until lambda
+    yield s"${x(i, v)} ${if g.cluster(v.id) == i then 1 else 0}"
+    val yLines = for e <- g.edges; j <- 0 until lambda
+    yield s"${yj(j, e)} ${if g.cluster(e.from) == j && g.isShortEdge(e) then 1 else 0}"
+    (xLines ++ yLines).mkString(s"# MIP start $filename obj=${intra + inter}\n", "\n", "")
 
   // ********************
   // * vertex cover ilp *

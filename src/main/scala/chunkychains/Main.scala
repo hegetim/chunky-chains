@@ -1,25 +1,31 @@
 package chunkychains
 
-import core.ClusterGraph
+import core.{ClusterGraph, SimpleGraph}
 import layout.*
 import draw.{PearlChainDrawing, PearlChainStyles, SvgUtils}
 
 private val seed = 0x99c0ffee
 
+object Algos:
+  def arrangeHeur(simpleGraph: SimpleGraph, c: Int, mode: String) =
+    val order = mode match
+      case "bfs"   => OrderedCC.bfsOrder(simpleGraph)
+      case "pca"   => OrderedCC.pcaOrder(simpleGraph)
+      case "cmk"   => CuthillMcKee.bruteForceStart(simpleGraph).order
+      case "nchc"  => NodeCentroidHillClimbing(simpleGraph).run().order
+      case "bfs*"  => Adaptive.useBFS(simpleGraph, c, seed).ccOrder()
+      case "pca*"  => Adaptive.usePCA(simpleGraph, c, seed).ccOrder()
+      case "cmk*"  => Adaptive.useCMK(simpleGraph, c, seed).ccOrder()
+      case "nchc*" => Adaptive.useNCHC(simpleGraph, c, seed).ccOrder()
+    val (binSizes = binSizes) = OrderedCC(simpleGraph, c, order)
+    val buckets = OrderedCC.mkBuckets(order, binSizes)
+    ClusterGraph.fromBuckets(simpleGraph, buckets.wrap)
+  end arrangeHeur
+end Algos
+
 @main def orderedBucketIntegrity(mode: String, path: os.Path, c: Int, out: os.Path) =
   val in = GraphIO.readGv(path)
-  val order = mode match
-    case "bfs"   => OrderedCC.bfsOrder(in.simpleGraph)
-    case "pca"   => OrderedCC.pcaOrder(in.simpleGraph)
-    case "cmk"   => CuthillMcKee.bruteForceStart(in.simpleGraph).order
-    case "nchc"  => NodeCentroidHillClimbing(in.simpleGraph).run().order
-    case "bfs*"  => Adaptive.useBFS(in.simpleGraph, c, seed).ccOrder()
-    case "pca*"  => Adaptive.usePCA(in.simpleGraph, c, seed).ccOrder()
-    case "cmk*"  => Adaptive.useCMK(in.simpleGraph, c, seed).ccOrder()
-    case "nchc*" => Adaptive.useNCHC(in.simpleGraph, c, seed).ccOrder()
-  val (binSizes = binSizes) = OrderedCC(in.simpleGraph, c, order)
-  val buckets = OrderedCC.mkBuckets(order, binSizes)
-  val cg = ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
+  val cg = Algos.arrangeHeur(in.simpleGraph, c, mode)
   in.graphAttributes += "bucketCap" -> c.toString
   val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
   os.write.over(out, dot)

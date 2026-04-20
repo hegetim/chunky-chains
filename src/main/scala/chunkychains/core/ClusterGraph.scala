@@ -38,6 +38,8 @@ class ClusterGraph(base: SimpleGraph, vtx2cluster: IndexedSeq[Int]):
   def hasLongEdges =
     edges.exists(e => (cluster(e.from) - cluster(e.to)).abs > 1)
 
+  def isShortEdge(e: Edge) = (cluster(e.from) - cluster(e.to)).abs <= 1
+
   def edgeRating =
     val intra = edges.count(e => cluster(e.from) == cluster(e.to))
     val inter = edges.count(e => (cluster(e.from) - cluster(e.to)).abs == 1)

@@ -44,7 +44,7 @@ class Adaptive private[Adaptive] (
   // todo intermediate result might be better than the final solution :(
   // see topozoo -> Marnet c=3
   def ccOrder(depthLimit: Int = -1): IndexedSeq[Int] =
-    println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
+    // println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
     if depthLimit == 0 || quality >= graph.numberOfEdges then inverted
     else
       val buf = GraphBuffer(graph)
