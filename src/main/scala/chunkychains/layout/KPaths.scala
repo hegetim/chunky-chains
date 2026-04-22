@@ -4,6 +4,13 @@ package layout
 import core.SimpleGraph
 import collection.mutable
 
+@main def genKPaths(out: os.Path) =
+  val rnd = util.Random(0x99c0ffee)
+  for k <- Seq(3, 5, 7); n <- 10 to 200 by 5; i <- 0 to 9 do
+    val kp = KPaths.randomKPath(k, n, rnd.nextLong())
+    val gv = GraphIO.writePlainGv(kp)
+    os.write.over(out / s"k${k}_n${n}_$i.gv", gv)
+
 object KPaths:
   def randomKPath(k: Int, n: Int, seed: Long) =
     if n <= k then kn(n).mkGraph

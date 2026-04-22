@@ -55,6 +55,7 @@ object GraphIO:
       .map: (e, a) =>
         Edge(graphBuffer.getEdgeSource(e), graphBuffer.getEdgeTarget(e)).undirected -> a
       .toMap
+      .withDefault(_ => Attrs())
 
     ProtoGraph(graph, vAttrsSeq, eAttrsResolved, gAttrs)
   end readGv
@@ -106,4 +107,13 @@ object GraphIO:
     ex.exportGraph(buf, out)
     out.toString()
   end writeGv
+
+  def writePlainGv(g: SimpleGraph) =
+    val buf = J.SimpleGraph[Integer, J.DefaultEdge](classOf[J.DefaultEdge])
+    for v <- 0 until g.numberOfVertices do buf.addVertex(v)
+    for e <- g.edges do buf.addEdge(e.from, e.to)
+    val ex = io.dot.DOTExporter[Integer, J.DefaultEdge](_.toString)
+    val out = java.io.StringWriter()
+    ex.exportGraph(buf, out)
+    out.toString()
 end GraphIO
