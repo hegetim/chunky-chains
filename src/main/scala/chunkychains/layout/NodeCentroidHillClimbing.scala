@@ -8,37 +8,35 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
   private val lambda = 0.95
 
   private val f = (0 until g.numberOfVertices).toArray
-  private var bestBw = Int.MaxValue
   private val left = Array.fill(g.numberOfVertices)(-1)
   private val right = Array.fill(g.numberOfVertices)(-1)
-  refreshLR()
+  private var bandwidth = Int.MaxValue
+  private var bestBw = Int.MaxValue
+
+  refresh()
 
   def initialize(start: Int) =
     val bfsOrder = breadthFirstSearch(g, start)
     for (v, i) <- bfsOrder.zipWithIndex do f(v) = i
-    refreshLR()
-
-  def bandwidth =
-    (0 until g.numberOfVertices).iterator.map(v => len(left(v), v) max len(v, right(v))).max
-
-  def coloring = f.toIndexedSeq
+    refresh()
 
   def nodeCentroids() =
-    val bw = bandwidth
-    if bw < bestBw then stash()
+    if bandwidth < bestBw then stash()
     val w = f.map(_.toDouble)
     val c = Array.fill(g.numberOfVertices)(1)
-    for Edge(u, v) <- g.edges if len(u, v) >= lambda * bw do
+    for Edge(u, v) <- g.edges if len(u, v) >= lambda * bandwidth do
       w(u) += f(v)
       c(u) += 1
       w(v) += f(u)
       c(v) += 1
     for i <- 0 until g.numberOfVertices do w(i) = w(i) / c(i)
     for (v, i) <- (0 until g.numberOfVertices).sortBy(w(_)).zipWithIndex do f(v) = i
-    refreshLR()
+    refresh()
   end nodeCentroids
 
-  private def refreshLR() = for v <- 0 until g.numberOfVertices do updateLR(v)
+  private def refresh() =
+    for v <- 0 until g.numberOfVertices do updateLR(v)
+    updateBandwidth()
 
   private def swap(u: Int, v: Int) =
     val tmp = f(u)
@@ -48,6 +46,7 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
     dirty ++= g(u).neighbors
     dirty ++= g(v).neighbors
     for x <- dirty do updateLR(x)
+    updateBandwidth()
 
   private def updateLR(v: Int) =
     var (l, vl, r, vr) = (Int.MaxValue, -1, Int.MinValue, -1)
@@ -56,6 +55,11 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
       if f(u) > r then { r = f(u); vr = u }
     left(v) = vl
     right(v) = vr
+
+  private def updateBandwidth() =
+    var acc = -1
+    for v <- 0 until left.length do acc = acc max len(left(v), v)
+    bandwidth = acc
 
   private inline def len(u: Int, v: Int) = (f(u) - f(v)).abs
 
@@ -68,32 +72,26 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
     if bwv < bw then 0 else if bwv == bw then 1 else 2
 
   private def critNeighbors(v: Int) =
-    val min = f(left(v)) // g(v).neighbors.iterator.map(f(_)).min
-    val max = f(right(v)) // g(v).neighbors.iterator.map(f(_)).max
+    val min = f(left(v))
+    val max = f(right(v))
     val mid = (min + max) / 2
     val delta = (mid - f(v)).abs
     g(v).neighbors.iterator.filter(u => (mid - f(u)).abs < delta)
 
   def hillClimbing() =
     var canImprove = true
-    var bw = bandwidth
     while canImprove do
       canImprove = false
-      for v <- 0 until g.numberOfVertices if isCrit(bw, v) == 1 do
+      for v <- 0 until g.numberOfVertices if isCrit(bandwidth, v) == 1 do
         var foundIt = false
         for u <- critNeighbors(v) if !foundIt do
-          val (cv, ccv) = (isCrit(bw, v), isCritSwapped(bw, v, u))
-          val (cu, ccu) = (isCrit(bw, u), isCritSwapped(bw, u, v))
+          val (cv, ccv) = (isCrit(bandwidth, v), isCritSwapped(bandwidth, v, u))
+          val (cu, ccu) = (isCrit(bandwidth, u), isCritSwapped(bandwidth, u, v))
           if ccu <= cu && ccv <= cv && (ccu + ccv) < (cu + cv) then
+            val old = bandwidth
             swap(u, v)
             canImprove = true
-            val bwnew = bandwidth
-            if bwnew > bw then
-              println(s"[DEBG] u=$u v=$v [cu=$cu ccu=$ccu cv=$cv ccv=$ccv] fu=${f(u)} fv=${f(v)}")
-              println(s"[DEBG] lv=${left(v)} flv=${f(left(v))} rv=${right(v)} frv=${f(right(v))}")
-              println(s"[DEBG] lu=${left(u)} flu=${f(left(u))} ru=${right(u)} fru=${f(right(u))}")
-            assert(bwnew <= bw, s"hc step increased bw from $bw to $bwnew")
-            bw = bwnew
+            assert(bandwidth <= old, s"hc step increased bw from $old to $bandwidth")
             foundIt = true
           end if
         end for
@@ -114,6 +112,8 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
     (bw = bandwidth, order = order.wrap)
   end run
 
+  def coloring = f.toIndexedSeq
+
   private val stack = mutable.ArrayDeque.empty[(Int, Array[Int])]
   def stash() =
     stack += bandwidth -> f.clone()
@@ -127,7 +127,7 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
         Array.copy(ff, 0, f, 0, f.length)
         bestBw = bw
         dirty = true
-    if dirty then refreshLR()
+    if dirty then refresh()
     bestBw
   end restoreIfBetter
 end NodeCentroidHillClimbing

@@ -35,10 +35,10 @@ end mkResultLine
     name = dot.baseName
     _ = println(s"[SUCCESS] ${name}.gv: n=${graph.numberOfVertices} m=${graph.numberOfEdges}")
     // binCap = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
-    binCap <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
+    // binCap <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
     // depthLimit = graph.numberOfEdges / 10
     depthLimit = -1
-    // binCap <- Seq(4, 8, 12)
+    binCap <- Seq(4, 8, 12)
     (mode, mkOrder) <- Seq(
       // "bfs" -> (() => OrderedCC.bfsOrder(graph)),
       "pca" -> (() => OrderedCC.pcaOrder(graph)),
@@ -71,4 +71,8 @@ end heuristic
     val bw = SimpleGraph.bandwidth(graph, order)
     results += s"$name;${graph.numberOfVertices};${graph.numberOfEdges};$runtime;$bw"
   os.write.over(os.pwd / s"${inDir.baseName}_debug_nchc.csv", results.mkString("\n"))
-end debugNchc
+
+@main def adaptiveNchc(in: os.Path) =
+  val g = GraphIO.safeReadGv(in).get
+  val res = Adaptive.useNCHC(g, 4, 0x99c0ffee).ccOrder()
+  println(res)
