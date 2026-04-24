@@ -33,18 +33,18 @@ end mkResultLine
     dot <- os.list(inPath).filter(_.ext == "gv");
     graph <- GraphIO.safeReadGv(dot).toOption
     name = dot.baseName
-    _ = println(s"[SUCCESS] ${name}.gml: n=${graph.numberOfVertices} m=${graph.numberOfEdges}")
+    _ = println(s"[SUCCESS] ${name}.gv: n=${graph.numberOfVertices} m=${graph.numberOfEdges}")
     // binCap = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
     binCap <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
     // depthLimit = graph.numberOfEdges / 10
     depthLimit = -1
     // binCap <- Seq(4, 8, 12)
     (mode, mkOrder) <- Seq(
-      "bfs" -> (() => OrderedCC.bfsOrder(graph)),
+      // "bfs" -> (() => OrderedCC.bfsOrder(graph)),
       "pca" -> (() => OrderedCC.pcaOrder(graph)),
       "cmk" -> (() => CuthillMcKee.bruteForceStart(graph).order),
-      "nchc" -> (() => NodeCentroidHillClimbing(graph).run().order.toIndexedSeq),
-      "bfs*" -> (() => Adaptive.useBFS(graph, binCap, seed).ccOrder(depthLimit)),
+      "nchc" -> (() => NodeCentroidHillClimbing(graph).run().order),
+      // "bfs*" -> (() => Adaptive.useBFS(graph, binCap, seed).ccOrder(depthLimit)),
       "pca*" -> (() => Adaptive.usePCA(graph, binCap, seed).ccOrder(depthLimit)),
       "cmk*" -> (() => Adaptive.useCMK(graph, binCap, seed).ccOrder(depthLimit)),
       "nchc*" -> (() => Adaptive.useNCHC(graph, binCap, seed).ccOrder(depthLimit))
@@ -55,8 +55,20 @@ end mkResultLine
     results += mkResultLine(name, graph, mode, time, binCap, obj, IndexedSeq(), IndexedSeq())
   end for
 
-  os.write.over(
-    os.pwd / s"${inPath.baseName}_heuristic.csv",
-    results.mkString("\n")
-  )
+  os.write.over(os.pwd / s"${inPath.baseName}_heuristic.csv", results.mkString("\n"))
 end heuristic
+
+@main def debugNchc(inDir: os.Path) =
+  if !os.isDir(inDir) then sys.error(s"$inDir is not a directory")
+  val results = mutable.ArrayBuffer("file;n;m;runtime;bw")
+  for
+    dot <- os.list(inDir).filter(_.ext == "gv");
+    graph <- GraphIO.safeReadGv(dot).toOption
+    name = dot.baseName
+    _ = println(s"[SUCCESS] ${name}.gv: n=${graph.numberOfVertices} m=${graph.numberOfEdges}")
+  do
+    val (order, runtime) = timeIt(NodeCentroidHillClimbing(graph).run().order)
+    val bw = SimpleGraph.bandwidth(graph, order)
+    results += s"$name;${graph.numberOfVertices};${graph.numberOfEdges};$runtime;$bw"
+  os.write.over(os.pwd / s"${inDir.baseName}_debug_nchc.csv", results.mkString("\n"))
+end debugNchc
