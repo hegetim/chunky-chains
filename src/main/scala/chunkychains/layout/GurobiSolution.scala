@@ -11,8 +11,7 @@ import GurobiSolution.*
 @main def gurobi2csv(inPath: os.Path) =
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
-  val results =
-    mutable.ArrayBuffer("file;mode;solver;status;c;obj;bound;runtime")
+  val results = mutable.ArrayBuffer("file;mode;solver;status;c;obj;bound;runtime")
 
   for file <- os.list(inPath).filter(_.ext == "json") do
     val fn = parseFileName(file.baseName)
@@ -30,6 +29,19 @@ end gurobi2csv
   in.graphAttributes += "bucketCap" -> c.toString
   val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
   os.write.over(out, dot)
+
+@main def highs2csv(inPath: os.Path) =
+  if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
+
+  val results = mutable.ArrayBuffer("file;mode;solver;status;c;obj")
+
+  for file <- os.list(inPath).filter(_.ext == "sol") do
+    val fn = parseFileName(file.baseName)
+    val (status = status, obj = obj, vars = _) = parseHighs(os.read(file).linesIterator)
+    results += s"${fn.input};${fn.mode};${fn.solver};$status;${fn.c};$obj"
+
+  println(results.mkString("\n"))
+end highs2csv
 
 object GurobiSolution:
   case class SolutionInfo(
@@ -81,5 +93,26 @@ object GurobiSolution:
     case s"${input}_c${c}_${mode}-${solver}" =>
       (input = input, c = c.toInt, mode = mode, solver = solver)
 
-  // todo: reassemble solution...
+  def parseHighs(lines: Iterator[String]) =
+    var status = -1
+    var objective = -1.0
+    val vars = mutable.ArrayBuffer.empty[ResultVar]
+    lines.foreach:
+      case s"#$_"               => // comment
+      case "Optimal"            => status = 0
+      case "Time limit reached" => status = 1
+      case "Infeasible"         => status = 2
+      case s"Objective $d"      => objective = d.toDouble
+      case s"$name $x $_"       => vars += ResultVar(name, x.toDouble)
+      case _                    => // ignore
+    assert(status > -1, "unsupported status")
+    assert(status == 2 || objective > -1e-6, "no objective for feasible model")
+    assert(status == 2 || vars.nonEmpty, "empty vars for feasible model")
+    val readableStatus = status match
+      case 0 => "optimal"
+      case 1 => "time_limit"
+      case 2 => "infeasible_or_unbounded"
+      case x => s"status code $x"
+    (status = readableStatus, obj = objective, vars = vars.map(Tuple.fromProductTyped).toMap)
+  end parseHighs
 end GurobiSolution
