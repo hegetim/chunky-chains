@@ -43,6 +43,19 @@ end gurobi2csv
   println(results.mkString("\n"))
 end highs2csv
 
+@main def highsRuntimes(inPath: os.Path) =
+  if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
+
+  val results = mutable.ArrayBuffer("file;runtime")
+
+  for
+    file <- os.list(inPath).filter(_.ext == "log")
+    (name, runtime) <- parseHighsLog(os.read(file).linesIterator)
+  do results += s"$name;$runtime"
+
+  println(results.mkString("\n"))
+end highsRuntimes
+
 object GurobiSolution:
   case class SolutionInfo(
       Status: Int,
@@ -96,14 +109,14 @@ object GurobiSolution:
   def parseHighs(lines: Iterator[String]) =
     var status = -1
     var objective = -1.0
-    val vars = mutable.ArrayBuffer.empty[ResultVar]
+    val vars = mutable.HashMap.empty[String, Double]
     lines.foreach:
       case s"#$_"               => // comment
       case "Optimal"            => status = 0
       case "Time limit reached" => status = 1
       case "Infeasible"         => status = 2
       case s"Objective $d"      => objective = d.toDouble
-      case s"$name $x $_"       => vars += ResultVar(name, x.toDouble)
+      case s"$name $x $_"       => vars += name -> x.toDouble
       case _                    => // ignore
     assert(status > -1, "unsupported status")
     assert(status == 2 || objective > -1e-6, "no objective for feasible model")
@@ -113,6 +126,27 @@ object GurobiSolution:
       case 1 => "time_limit"
       case 2 => "infeasible_or_unbounded"
       case x => s"status code $x"
-    (status = readableStatus, obj = objective, vars = vars.map(Tuple.fromProductTyped).toMap)
+    (status = readableStatus, obj = objective, vars = vars)
   end parseHighs
+
+  private val modelLine = """\s+Model\s+(\S+)""".r
+  private val timingLine = """\s+Timing\s+(\d+(?:\.\d*)?)""".r
+  def parseHighsLog(lines: Iterator[String]) =
+    val runtimes = mutable.HashMap.empty[String, Double]
+    var model = ""
+    var runtime = -1.0
+    lines.foreach:
+      case line @ modelLine(name) =>
+        assert(model == "", s"$line\n! model name clash »$model«")
+        model = name
+        runtime = -1.0
+      case line @ timingLine(time) =>
+        assert(model != "", "timing line without prior model line")
+        assert(runtime == -1, s"$line\n! timing clash »$runtime«")
+        runtime = time.toDouble
+        runtimes += model -> runtime
+        model = ""
+      case _ => // ignore all other lines
+    runtimes.toMap
+  end parseHighsLog
 end GurobiSolution
