@@ -21,6 +21,9 @@ case class Vec2D(x: Double, y: Double) derives CanEqual:
   def flipY = Vec2D(x, -y)
   def unit = this * (1 / length)
 
+  def flipCcw = Vec2D(-y, x)
+  def flipCw = Vec2D(y, -x)
+
   def show = s"($x, $y)"
   override def toString() = s"$x,$y"
 end Vec2D
@@ -30,10 +33,21 @@ object Vec2D:
 
   def fromPolar(r: Double, phi: Double) = Vec2D(r * cos(phi), r * sin(phi))
 
-  extension (s: Double)
-    @targetName("scale") def *(v: Vec2D) = Vec2D(v.x * s, v.y * s)
+  extension (s: Double) @targetName("scale") def *(v: Vec2D) = Vec2D(v.x * s, v.y * s)
 
   given Ordering[Vec2D] = Ordering.by(Tuple.fromProductTyped)
+
+object Geometry:
+  def intersectCircles(c1: Vec2D, r1: Double, c2: Vec2D, r2: Double) =
+    val d = (c1 - c2).length
+    if d > r1 + r2 then None
+    else
+      val l = (r1 * r1 - r2 * r2 + d * d) / 2 * d
+      val h = Math.sqrt(r1 * r1 - l * l)
+      val (x1, x2) = (l / d * (c2.x - c1.x), h / d * (c2.y - c1.y))
+      val (y1, y2) = (l / d * (c2.y - c1.y), h / d * (c2.x - c1.x))
+      Some((Vec2D(x1 + x2 + c1.x, y1 - y2 + c1.y), Vec2D(x1 - x2 + c1.x, y1 + y2 + c1.y)))
+end Geometry
 
 case class Segment(p1: Vec2D, p2: Vec2D):
   infix def intersect(o: Segment) = Segment.intersection(this, o)
@@ -50,10 +64,7 @@ end Segment
 
 object Segment:
   def intersection(s1: Segment, s2: Segment) =
-    val (
-      Segment(Vec2D(x1, y1), Vec2D(x2, y2)),
-      Segment(Vec2D(x3, y3), Vec2D(x4, y4))
-    ) = s1 -> s2
+    val (Segment(Vec2D(x1, y1), Vec2D(x2, y2)), Segment(Vec2D(x3, y3), Vec2D(x4, y4))) = s1 -> s2
 
     val d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
     if d == 0 then None

@@ -5,7 +5,8 @@
 .bloop/
 
 *.txt
-*.master
+*.gv
+*.gml
 *.json
 *.zip
 *.swp

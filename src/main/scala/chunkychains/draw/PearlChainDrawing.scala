@@ -29,9 +29,9 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
       emb.group(cid, side).map(emb(_).degree + 1).sum
     val s = 2 * sin(alpha / 2)
     var rmax = (emb.top.size * edgeGap) / (2 * pi - alpha)
-    rmax = rmax max ((emb.sizeOfBottomGroup(clusterId = 0) + 1) * edgeGap) / s
+      `max` ((emb.sizeOfBottomGroup(clusterId = 0) + 1) * edgeGap) / s
     for cid <- 1 until numberOfClusters - 1 do
-      rmax = ((emb.sizeOfBottomGroup(cid) + 1) * edgeGap) / s
+      rmax = rmax max ((emb.sizeOfBottomGroup(cid) + 1) * edgeGap) / s
         `max` (groupSize(cid, LR.Left) * edgeGap) / (pi - alpha)
         `max` (groupSize(cid, LR.Right) * edgeGap) / (pi - alpha)
     rmax max (emb.bottom.size * edgeGap) / (2 * pi - alpha)
@@ -54,22 +54,23 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     )
   end nodeArc
 
-  def intraClusterEdge(e: Edge, fromPhi: Double, toPhi: Double, center: Vec2D) =
+  def chordArc(fromPhi: Double, toPhi: Double) =
     val from = fromPolar(radius, fromPhi).flipY
     val to = fromPolar(radius, toPhi).flipY
     val dp = toPhi - fromPhi
-    val chord =
-      if dp.abs - eps < pi && dp.abs + eps > pi then s"l ${to - from}"
-      else
-        val r1 = radius * tan((dp + 2 * pi) % (2 * pi) / 2)
-        val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
-        s"a $r1,$r1 0,0,$cw ${to - from}"
+    if dp.abs - eps < pi && dp.abs + eps > pi then s"l ${to - from}"
+    else
+      val r1 = radius * tan((dp + 2 * pi) % (2 * pi) / 2)
+      val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
+      s"a $r1,$r1 0,0,$cw ${to - from}"
+
+  def intraClusterEdge(e: Edge, fromPhi: Double, toPhi: Double, center: Vec2D) =
+    val from = fromPolar(radius, fromPhi).flipY
     SvgFrag(
-      frag = path(css.shortEdgeClasses(e), d := s"M ${from + center} $chord"),
+      frag = path(css.shortEdgeClasses(e), d := s"M ${from + center} ${chordArc(fromPhi, toPhi)}"),
       bbCenter = center,
       bbSpan = Vec2D(radius, radius)
     )
-  end intraClusterEdge
 
   private def pseudoArc(fromPhi: Double, toPhi: Double, outgoing: Boolean) =
     val from = fromPolar(radius, fromPhi).flipY
@@ -84,6 +85,40 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     if outgoing then s"c ${-from.unit * l} ${to - from - Vec2D(0, l * o)} ${to - from}"
     else s"c ${Vec2D(0, l * o)} ${to - from - (to.unit * l)} ${to - from}"
   end pseudoArc
+
+  private def safeArc(fromPhi: Double, toPhi: Double, outgoing: Boolean) =
+    val from = fromPolar(radius, fromPhi).flipY
+    val to = fromPolar(radius, toPhi).flipY
+    val dp = toPhi - fromPhi
+    val ma = (fromPhi + (((toPhi - fromPhi + pi) % (2 * pi)) - pi) / 2) % (2 * pi)
+
+    // todo:
+    //  * special case dp ~ 180°
+    //  * cases: P3 tl/tr/bl/br  (ma > pi/2 && ma < 3pi/2 then left else right)
+
+    val h2 = 2 + 2 * cos(alpha)
+    val h = sqrt(h2)
+    val s = radius * tan(((toPhi - fromPhi) + 2 * pi) % (2 * pi) / 2)
+
+    // val phi =
+    //   if outgoing then
+    //     if fromPhi <= pi / 2 then fromPhi
+    //     else if fromPhi <= 3 * pi / 2 then pi - fromPhi
+    //     else fromPhi - 2 * pi
+    //   else ???
+    // val a2 = r2 + s * s
+    // val a = sqrt(a2)
+    // val gamma = acos((a2 + r2 - s * s) / (2 * a * radius))
+    // val beta = pi / 2 + phi - gamma
+    // val b2 = 2 * h2 + a2 - 2 * h * a * cos(beta)
+    // val b = sqrt(b2)
+    // val alph = acos((2 * h2 + b2 - a2) / (2 * h2 * b))
+    // val alph_ = acos((r2 + b2 - s * s) / (2 * b * radius))
+    // val alph__ = alph - alph_
+    // val t2 = 2 * h2 + r2 - 2 * h * radius * cos(alph__)
+    // val t = sqrt(t2)
+    // val rho = acos((2 * h2 + t2 - r2) / (2 * h * t))
+  end safeArc
 
   def interClusterEdge(
       e: Edge,
@@ -251,9 +286,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
         edgeParts.updateWith(edge.undirected):
           case Some(PartialEdge(top, HasStart(fromPhi))) =>
             Some(PartialEdge(top, HasMid(fromPhi, phi)))
-          case err =>
-            sys.error:
-              s"inter cluster edge $edge should be mid (but was $err)"
+          case err => sys.error(s"inter cluster edge $edge should be mid (but was $err)")
       end for
     end handleGate
 
@@ -267,16 +300,6 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
 
     leaderFrags.toSeq ++ edgeArcs ++ nodeArcs ++ labelFrags
   end mkFragments
-
-  // val labelCandidates =
-  //   val d = labelFont.lineHeight * labelFont.size
-  //   val res = mutable.ArrayBuffer(0.0)
-  //   var y = d
-  //   while y < radius do
-  //     res += y
-  //     res += -y
-  //     y += d
-  //   res.sortInPlace().toIndexedSeq
 
   def mkSvg = SvgUtils.mkSvg(mkFragments, Vec2D(10, 10), css)
 end PearlChainDrawing
@@ -297,11 +320,7 @@ object PearlChainDrawing:
       center: Vec2D
   )
 
-  private[PearlChainDrawing] case class LabelTarget(
-      phi: Double,
-      text: String,
-      tpe: LabelType
-  ):
+  private[PearlChainDrawing] case class LabelTarget(phi: Double, text: String, tpe: LabelType):
     val side = if phi >= pi / 2 && phi <= 3 * pi / 2 then LR.Left else LR.Right
 
   private[PearlChainDrawing] enum LabelType derives Ordering:
@@ -331,19 +350,10 @@ object PearlChainDrawing:
       labelFont = FontSettings.defaults
     )
 
-    def apply(
-        emb: PearlChainEmbedding,
-        vertexLabels: IndexedSeq[String]
-    ): PearlChainDrawing =
-      PearlChainDrawing(cfg, PearlChainStyles.defaultDark(cfg))(
-        emb,
-        vertexLabels
-      )
+    def apply(emb: PearlChainEmbedding, vertexLabels: IndexedSeq[String]): PearlChainDrawing =
+      PearlChainDrawing(cfg, PearlChainStyles.defaultDark(cfg))(emb, vertexLabels)
 
-    def apply(
-        f: Config => Config,
-        g: Config => Styled.Styles
-    )(
+    def apply(f: Config => Config, g: Config => Styled.Styles)(
         emb: PearlChainEmbedding,
         vertexLabels: IndexedSeq[String]
     ): PearlChainDrawing =

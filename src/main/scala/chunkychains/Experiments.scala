@@ -40,6 +40,7 @@ end mkResultLine
     // depthLimit = graph.numberOfEdges / 10
     depthLimit = -1
     binCap <- Seq(4, 8, 12)
+    // binCap <- 15 to 20
     (mode, mkOrder) <- Seq(
       // "bfs" -> (() => OrderedCC.bfsOrder(graph)),
       "pca" -> (() => OrderedCC.pcaOrder(graph)),
@@ -73,11 +74,6 @@ end heuristic
     results += s"$name;${graph.numberOfVertices};${graph.numberOfEdges};$runtime;$bw"
   os.write.over(os.pwd / s"${inDir.baseName}_debug_nchc.csv", results.mkString("\n"))
 end debugNchc
-
-@main def adaptiveNchc(in: os.Path) =
-  val g = GraphIO.safeReadGv(in).get
-  val res = Adaptive.useNCHC(g, 4, 0x99c0ffee).ccOrder()
-  println(res)
 
 @main def graphBasics(inPath: os.Path) =
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")

@@ -49,7 +49,7 @@ end highs2csv
   val results = mutable.ArrayBuffer("file;runtime")
 
   for
-    file <- os.list(inPath).filter(_.ext == "log")
+    file <- os.list(inPath).filter(_.ext == "out")
     (name, runtime) <- parseHighsLog(os.read(file).linesIterator)
   do results += s"$name;$runtime"
 
