@@ -91,63 +91,36 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     val to = fromPolar(radius, toPhi).flipY
     val dp = toPhi - fromPhi
     val ma = (fromPhi + (((toPhi - fromPhi + pi) % (2 * pi)) - pi) / 2) % (2 * pi)
+    val isLeft = ma > pi / 2 && ma < 3 * pi / 2
 
     // todo:
     //  * special case dp ~ 180°
     //  * cases: P3 tl/tr/bl/br  (ma > pi/2 && ma < 3pi/2 then left else right)
 
-    if dp.abs - eps < pi && dp.abs + eps > pi then ??? // s"l ${to - from}"
+    if (dp + 2 * pi) % (2 * pi) - eps < pi && (dp + 2 * pi) % (2 * pi) + eps > pi then
+      ??? // s"l ${to - from}"
 
     val h = 2 * radius * cos(alpha / 2)
-    val s = radius * tan(((toPhi - fromPhi) % (2 * pi) min (fromPhi - toPhi) % (2 * pi)) / 2)
+    val s = radius * tan(((dp + 2 * pi) % (2 * pi) min (2 * pi - dp) % (2 * pi)) / 2)
     val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
 
     if outgoing then
-      println(s"[DEBG] outgoing edge from $from to $to")
       val q = Vec2D(0, h)
-      val p =
-        if ma > pi / 2 && ma < 3 * pi / 2 then
-          println(s"[TRCE] left"); from + from.unit.flipCw * s
-        else
-          println(s"[TRCE] right"); from + from.unit.flipCcw * s
+      val p = if isLeft then from + from.unit.flipCw * s else from + from.unit.flipCcw * s
       val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
-      val l = 0.382 * (to - b).length
       val z = to.copy(y = radius)
-      s"a $s,$s 0,0,$cw ${b - from}"
-        + s" c ${b.unit * l} ${z - Vec2D(0, l) - b} ${z - b}"
+      val l = 0.382 * (z - b).length
+      val c1 = if isLeft then (b - p).unit.flipCcw * l else (b - p).unit.flipCw * l
+      s"a $s,$s 0,0,$cw ${b - from} c $c1 ${z - Vec2D(0, l) - b} ${z - b}"
     else // incoming
-      println(s"[DEBG] incoming edge from $from to $to")
       val q = Vec2D(0, -h)
-      val p =
-        if ma > pi / 2 && ma < 3 * pi / 2 then
-          println(s"[TRCE] left"); to + to.unit.flipCcw * s
-        else
-          println(s"[TRCE] right"); to + to.unit.flipCw * s
+      val p = if isLeft then to + to.unit.flipCcw * s else to + to.unit.flipCw * s
       val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
-      val l = 0.382 * (from - b).length
-      val z = to.copy(y = -radius)
-      s"c ${Vec2D(0, l)} ${(b - z).unit * l - z} ${b - z}"
-        + s" a $s,$s 0,0,$cw ${to - b}"
+      val z = from.copy(y = -radius)
+      val l = 0.382 * (b - z).length
+      val c2 = b + (if isLeft then (b - p).unit.flipCw else (b - p).unit.flipCcw) * l - z
+      s"c ${Vec2D(0, l)} $c2 ${b - z} a $s,$s 0,0,$cw ${to - b}"
     end if
-
-    // val phi =
-    //   if outgoing then
-    //     if fromPhi <= pi / 2 then fromPhi
-    //     else if fromPhi <= 3 * pi / 2 then pi - fromPhi
-    //     else fromPhi - 2 * pi
-    //   else ???
-    // val a2 = r2 + s * s
-    // val a = sqrt(a2)
-    // val gamma = acos((a2 + r2 - s * s) / (2 * a * radius))
-    // val beta = pi / 2 + phi - gamma
-    // val b2 = 2 * h2 + a2 - 2 * h * a * cos(beta)
-    // val b = sqrt(b2)
-    // val alph = acos((2 * h2 + b2 - a2) / (2 * h2 * b))
-    // val alph_ = acos((r2 + b2 - s * s) / (2 * b * radius))
-    // val alph__ = alph - alph_
-    // val t2 = 2 * h2 + r2 - 2 * h * radius * cos(alph__)
-    // val t = sqrt(t2)
-    // val rho = acos((2 * h2 + t2 - r2) / (2 * h * t))
   end safeArc
 
   def interClusterEdge(
