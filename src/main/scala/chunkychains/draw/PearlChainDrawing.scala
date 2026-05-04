@@ -3,7 +3,7 @@ package draw
 
 import PearlChainDrawing.{LabelType => LT, *}
 import core.SimpleGraph, SimpleGraph.{GraphBuffer, Edge, Vertex}
-import Vec2D.fromPolar
+import Vec2D.fromPolar, Geometry.intersectCircles
 import SvgUtils.FontSettings
 
 import scalatags.Text.implicits.*, scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
@@ -96,9 +96,39 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     //  * special case dp ~ 180°
     //  * cases: P3 tl/tr/bl/br  (ma > pi/2 && ma < 3pi/2 then left else right)
 
-    val h2 = 2 + 2 * cos(alpha)
-    val h = sqrt(h2)
-    val s = radius * tan(((toPhi - fromPhi) + 2 * pi) % (2 * pi) / 2)
+    if dp.abs - eps < pi && dp.abs + eps > pi then ??? // s"l ${to - from}"
+
+    val h = 2 * radius * cos(alpha / 2)
+    val s = radius * tan(((toPhi - fromPhi) % (2 * pi) min (fromPhi - toPhi) % (2 * pi)) / 2)
+    val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
+
+    if outgoing then
+      println(s"[DEBG] outgoing edge from $from to $to")
+      val q = Vec2D(0, h)
+      val p =
+        if ma > pi / 2 && ma < 3 * pi / 2 then
+          println(s"[TRCE] left"); from + from.unit.flipCw * s
+        else
+          println(s"[TRCE] right"); from + from.unit.flipCcw * s
+      val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
+      val l = 0.382 * (to - b).length
+      val z = to.copy(y = radius)
+      s"a $s,$s 0,0,$cw ${b - from}"
+        + s" c ${b.unit * l} ${z - Vec2D(0, l) - b} ${z - b}"
+    else // incoming
+      println(s"[DEBG] incoming edge from $from to $to")
+      val q = Vec2D(0, -h)
+      val p =
+        if ma > pi / 2 && ma < 3 * pi / 2 then
+          println(s"[TRCE] left"); to + to.unit.flipCcw * s
+        else
+          println(s"[TRCE] right"); to + to.unit.flipCw * s
+      val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
+      val l = 0.382 * (from - b).length
+      val z = to.copy(y = -radius)
+      s"c ${Vec2D(0, l)} ${(b - z).unit * l - z} ${b - z}"
+        + s" a $s,$s 0,0,$cw ${to - b}"
+    end if
 
     // val phi =
     //   if outgoing then
@@ -128,12 +158,20 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
       top: Vec2D
   ) =
     val from = fromPolar(radius, fromPhi).flipY
-    val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, midPhi).y.abs
-    val pt1 = pseudoArc(fromPhi, midPhi, outgoing = true)
-    val pt2 = pseudoArc(2 * pi - midPhi, toPhi, outgoing = false)
+
+    val pathDef =
+      if useSafeGeo then
+        val pt1 = safeArc(fromPhi, midPhi, outgoing = true)
+        val pt2 = safeArc(2 * pi - midPhi, toPhi, outgoing = false)
+        s"M ${from + top} $pt1 v $clusterGap $pt2"
+      else
+        val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, midPhi).y.abs
+        val pt1 = pseudoArc(fromPhi, midPhi, outgoing = true)
+        val pt2 = pseudoArc(2 * pi - midPhi, toPhi, outgoing = false)
+        s"M ${from + top} $pt1 v $dy $pt2"
     SvgFrag(
-      frag = path(css.shortEdgeClasses(e), d := s"M ${from + top} $pt1 v $dy $pt2"),
-      bbCenter = top + Vec2D(0, radius + 0.5 * dy),
+      frag = path(css.shortEdgeClasses(e), d := pathDef),
+      bbCenter = top + Vec2D(0, radius + 0.5 * clusterGap),
       bbSpan = Vec2D(radius, 2 * radius)
     )
   end interClusterEdge
@@ -332,8 +370,8 @@ object PearlChainDrawing:
       edgeGap: Double,
       nodeGap: Double,
       clusterGap: Double,
+      useSafeGeo: Boolean,
       labelDisplacement: Double,
-      labelExcentricity: Double,
       showLeaders: Boolean,
       labelFont: FontSettings
   )
@@ -344,8 +382,8 @@ object PearlChainDrawing:
       edgeGap = 10,
       nodeGap = 4,
       clusterGap = 20,
+      useSafeGeo = true,
       labelDisplacement = 4,
-      labelExcentricity = 1.05,
       showLeaders = true,
       labelFont = FontSettings.defaults
     )

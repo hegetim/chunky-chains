@@ -40,13 +40,17 @@ object Vec2D:
 object Geometry:
   def intersectCircles(c1: Vec2D, r1: Double, c2: Vec2D, r2: Double) =
     val d = (c1 - c2).length
-    if d > r1 + r2 then None
+    println(s"[DEBG] intersecting cirles at $c1 (r=$r1) and $c2 (r=$r2) with d=$d")
+    if d > r1 + r2 || d < (r1 - r2).abs || d == 0 then None
     else
-      val l = (r1 * r1 - r2 * r2 + d * d) / 2 * d
+      val l = (r1 * r1 - r2 * r2 + d * d) / (2 * d)
+      println(s"[TRCE] h = sqrt(${r1 * r1 - l * l})")
       val h = Math.sqrt(r1 * r1 - l * l)
       val (x1, x2) = (l / d * (c2.x - c1.x), h / d * (c2.y - c1.y))
       val (y1, y2) = (l / d * (c2.y - c1.y), h / d * (c2.x - c1.x))
+      println(s"[TRCE] l=$l h=$h x1=$x1 x2=$x2 y1=$y1 y2=$y2")
       Some((Vec2D(x1 + x2 + c1.x, y1 - y2 + c1.y), Vec2D(x1 - x2 + c1.x, y1 + y2 + c1.y)))
+  end intersectCircles
 end Geometry
 
 case class Segment(p1: Vec2D, p2: Vec2D):
