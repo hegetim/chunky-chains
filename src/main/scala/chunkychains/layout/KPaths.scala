@@ -12,7 +12,7 @@ import collection.mutable
     os.write.over(out / s"k${k}_n${n}_$i.gv", gv)
 
 @main def debugKPath =
-  KPaths.randomKPath(k = 3, n = 10, seed = 0x99c0ffee)
+  KPaths.randomKPath(k = 3, n = 10, seed = 0x97c0ffee)
 
 object KPaths:
   def randomKPath(k: Int, n: Int, seed: Long) =
@@ -23,16 +23,13 @@ object KPaths:
       val open = mutable.ArrayBuffer.from(0 until k)
       while res.numberOfVertices < n do
         val next = res.numberOfVertices
-        println(s"next=$next open=${open.mkString("[", ", ", "]")}")
-        for u <- open do
-          res += u -> next
-          println(s"$u -> $next")
+        for u <- open do res += u -> next
         open.swapRemove(rnd.nextInt(k))
         open += next
       res.mkGraph
 
   def kn(n: Int) =
     val buf = SimpleGraph.GraphBuffer.empty
-    for u <- 0 until n; v <- 0 until n if u < v do buf += u -> v
+    for u <- 0 until n; v <- u + 1 until n do buf += u -> v
     buf
 end KPaths
