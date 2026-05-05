@@ -11,6 +11,9 @@ import collection.mutable
     val gv = GraphIO.writePlainGv(kp)
     os.write.over(out / s"k${k}_n${n}_$i.gv", gv)
 
+@main def debugKPath =
+  KPaths.randomKPath(k = 3, n = 10, seed = 0x99c0ffee)
+
 object KPaths:
   def randomKPath(k: Int, n: Int, seed: Long) =
     if n <= k then kn(n).mkGraph
@@ -20,8 +23,11 @@ object KPaths:
       val open = mutable.ArrayBuffer.from(0 until k)
       while res.numberOfVertices < n do
         val next = res.numberOfVertices
+        println(s"next=$next open=${open.mkString("[", ", ", "]")}")
+        for u <- open do
+          res += u -> next
+          println(s"$u -> $next")
         open.swapRemove(rnd.nextInt(k))
-        for u <- open do res += u -> next
         open += next
       res.mkGraph
 
