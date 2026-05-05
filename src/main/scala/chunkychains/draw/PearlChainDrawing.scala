@@ -10,6 +10,7 @@ import scalatags.Text.implicits.*, scalatags.Text.svgTags.*, scalatags.Text.svgA
 
 import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
+import chunkychains.draw.Geometry.intersectCircleLine
 
 class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     emb: PearlChainEmbedding,
@@ -92,34 +93,41 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     val dp = toPhi - fromPhi
     val ma = (fromPhi + (((toPhi - fromPhi + pi) % (2 * pi)) - pi) / 2) % (2 * pi)
     val isLeft = ma > pi / 2 && ma < 3 * pi / 2
-
-    // todo:
-    //  * special case dp ~ 180°
-    //  * cases: P3 tl/tr/bl/br  (ma > pi/2 && ma < 3pi/2 then left else right)
-
-    if (dp + 2 * pi) % (2 * pi) - eps < pi && (dp + 2 * pi) % (2 * pi) + eps > pi then
-      ??? // s"l ${to - from}"
-
     val h = 2 * radius * cos(alpha / 2)
-    val s = radius * tan(((dp + 2 * pi) % (2 * pi) min (2 * pi - dp) % (2 * pi)) / 2)
-    val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
 
-    if outgoing then
-      val q = Vec2D(0, h)
-      val p = if isLeft then from + from.unit.flipCw * s else from + from.unit.flipCcw * s
-      val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
-      val z = to.copy(y = radius)
-      val l = 0.382 * (z - b).length
-      val c1 = if isLeft then (b - p).unit.flipCcw * l else (b - p).unit.flipCw * l
-      s"a $s,$s 0,0,$cw ${b - from} c $c1 ${z - Vec2D(0, l) - b} ${z - b}"
-    else // incoming
-      val q = Vec2D(0, -h)
-      val p = if isLeft then to + to.unit.flipCcw * s else to + to.unit.flipCw * s
-      val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
-      val z = from.copy(y = -radius)
-      val l = 0.382 * (b - z).length
-      val c2 = b + (if isLeft then (b - p).unit.flipCw else (b - p).unit.flipCcw) * l - z
-      s"c ${Vec2D(0, l)} $c2 ${b - z} a $s,$s 0,0,$cw ${to - b}"
+    // special case dp = 180°±ε:
+    if (dp + 2 * pi) % (2 * pi) - eps < pi && (dp + 2 * pi) % (2 * pi) + eps > pi then
+      if outgoing then
+        val b = intersectCircleLine(Vec2D(0, h), radius, from, to).get.toList.minBy(_.length)
+        val z = to.copy(y = radius)
+        val l = 0.382 * (z - b).length
+        s"l ${b - from} c ${(b - from).unit * l} ${z - Vec2D(0, l) - b} ${z - b}"
+      else
+        val b = intersectCircleLine(Vec2D(0, -h), radius, to, from).get.toList.minBy(_.length)
+        val z = from.copy(y = -radius)
+        val l = 0.382 * (b - z).length
+        s"c ${Vec2D(0, l)} ${(b - to).unit * l - z} ${b - z} l ${to - b}"
+    else
+      val s = radius * tan(((dp + 2 * pi) % (2 * pi) min (2 * pi - dp) % (2 * pi)) / 2)
+      val cw = if dp < -pi || dp > 0 && dp < pi then "1" else "0"
+
+      if outgoing then
+        val q = Vec2D(0, h)
+        val p = if isLeft then from + from.unit.flipCw * s else from + from.unit.flipCcw * s
+        val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
+        val z = to.copy(y = radius)
+        val l = 0.382 * (z - b).length
+        val c1 = if isLeft then (b - p).unit.flipCcw * l else (b - p).unit.flipCw * l
+        s"a $s,$s 0,0,$cw ${b - from} c $c1 ${z - Vec2D(0, l) - b} ${z - b}"
+      else // incoming
+        val q = Vec2D(0, -h)
+        val p = if isLeft then to + to.unit.flipCcw * s else to + to.unit.flipCw * s
+        val b = intersectCircles(p, s, q, radius).get.toList.minBy(_.length)
+        val z = from.copy(y = -radius)
+        val l = 0.382 * (b - z).length
+        val c2 = b + (if isLeft then (b - p).unit.flipCw else (b - p).unit.flipCcw) * l - z
+        s"c ${Vec2D(0, l)} $c2 ${b - z} a $s,$s 0,0,$cw ${to - b}"
+      end if
     end if
   end safeArc
 

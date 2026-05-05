@@ -47,6 +47,18 @@ object Geometry:
       val (x1, x2) = (l / d * (c2.x - c1.x), h / d * (c2.y - c1.y))
       val (y1, y2) = (l / d * (c2.y - c1.y), h / d * (c2.x - c1.x))
       Some((Vec2D(x1 + x2 + c1.x, y1 - y2 + c1.y), Vec2D(x1 - x2 + c1.x, y1 + y2 + c1.y)))
+
+  def intersectCircleLine(c: Vec2D, r: Double, v1: Vec2D, v2: Vec2D) =
+    val a = (v2 - v1) * (v2 - v1)
+    val b = 2 * (v2 - v1) * (v1 - c)
+    val e = (v1 - c) * (v1 - c) - r * r
+    val d = b * b - 4 * a * e
+    if d < 0 then None
+    else
+      val t1 = (-b + Math.sqrt(d)) / (2 * a)
+      val t2 = (-b - Math.sqrt(d)) / (2 * a)
+      Some((v1 + t1 * (v2 - v1), v1 + t2 * (v2 - v1)))
+  end intersectCircleLine
 end Geometry
 
 case class Segment(p1: Vec2D, p2: Vec2D):
