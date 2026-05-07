@@ -1,7 +1,7 @@
 package chunkychains
 package layout
 
-import core.SimpleGraph, SimpleGraph.{Edge, GraphBuffer, options}
+import core.SimpleGraph, SimpleGraph.{Edge, GraphBuffer}
 import core.ConnectedComponent
 import Adaptive.pickAtRandom
 
@@ -43,31 +43,45 @@ class Adaptive private[Adaptive] (
 
   // todo intermediate result might be better than the final solution :(
   // see topozoo -> Marnet c=3
-  def ccOrder(depthLimit: Int = -1): IndexedSeq[Int] =
+  def ccOrder(): IndexedSeq[Int] =
     // println(s"processing part with m=${graph.numberOfEdges} and q=$quality")
-    if depthLimit == 0 || quality >= graph.numberOfEdges then inverted
+    if quality >= graph.numberOfEdges then inverted
     else
       val buf = GraphBuffer(graph)
       // buf -= randomCritEdge()
       // buf -= pickGoodEdge()
       buf -= critEdgeDeg()
-      ConnectedComponent.splitIntoComponents(
-        buf.mkGraphUnsafe(options.withNoMultiEdges)
-      ) match
+      ConnectedComponent.splitIntoComponents(buf.mkGraph) match
         case Seq()    => sys.error("a graph must have at least one component")
-        case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder(depthLimit - 1)
+        case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
         case more     =>
           val rnd = util.Random(seed)
           val ord = mutable.ArrayBuffer.empty[Int]
           for cc <- more do
             val partOrder =
               if cc.asGraph.numberOfVertices <= 1 then IndexedSeq(0)
-              else rec(cc.asGraph, rnd.nextLong()).ccOrder(depthLimit - 1)
+              else rec(cc.asGraph, rnd.nextLong()).ccOrder()
             ord ++= partOrder.map(cc.formerly)
           ord.toIndexedSeq
       end match
     end if
   end ccOrder
+
+  def safeStart(): IndexedSeq[Int] =
+    ConnectedComponent.splitIntoComponents(graph) match
+      case Seq()    => sys.error("a graph must have at least one component")
+      case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
+      case more     =>
+        val rnd = util.Random(seed)
+        val ord = mutable.ArrayBuffer.empty[Int]
+        for cc <- more do
+          val partOrder =
+            if cc.asGraph.numberOfVertices <= 1 then IndexedSeq(0)
+            else rec(cc.asGraph, rnd.nextLong()).ccOrder()
+          ord ++= partOrder.map(cc.formerly)
+        ord.toIndexedSeq
+    end match
+  end safeStart
 
 end Adaptive
 
@@ -76,6 +90,11 @@ object Adaptive:
     val nchc = NodeCentroidHillClimbing(graph)
     val bw = nchc.run().bw
     Adaptive(graph, nchc.coloring, bw, c, seed, useNCHC(_, c, _))
+
+  def safeStartNCHC(graph: SimpleGraph, c: Int, seed: Long): Adaptive =
+    val pseudoOrder = 0 until graph.numberOfVertices
+    val bw = SimpleGraph.bandwidth(graph, pseudoOrder)
+    Adaptive(graph, pseudoOrder, bw, c, seed, useNCHC(_, c, _))
 
   def useCMK(graph: SimpleGraph, c: Int, seed: Long): Adaptive =
     val cmk = CuthillMcKee.bruteForceStart(graph)

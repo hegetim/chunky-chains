@@ -1,6 +1,6 @@
 package chunkychains.core
 
-import SimpleGraph.{breadthFirstSearch, Edge, GraphBuffer, options}
+import SimpleGraph.{breadthFirstSearch, Edge, GraphBuffer}
 
 import collection.mutable
 
@@ -8,11 +8,15 @@ class ConnectedComponent private[ConnectedComponent] (
     graph: SimpleGraph,
     lut: Array[Int]
 ):
+  graph.assertNoMultiEdges
+  graph.assertConnected
+
   val asGraph = graph
 
   def restore = graph.edges.map(e => Edge(lut(e.from), lut(e.to)))
 
   def formerly(v: Int) = lut(v)
+end ConnectedComponent
 
 object ConnectedComponent:
   def splitIntoComponents(g: SimpleGraph) =
@@ -54,11 +58,9 @@ object ConnectedComponent:
     for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
     val next = rev.zipWithIndex.indexWhere((i, v) => i == -1 && !vis(v))
     (
-      comp = ConnectedComponent(buf.mkGraphUnsafe(allowIsolated), lut),
+      comp = ConnectedComponent(buf.mkGraph, lut),
       next = next,
       visited = vis ++= vertices
     )
   end stripComponent
-
-  val allowIsolated = options.withNoDisconnectedGraph.withNoMultiEdges
 end ConnectedComponent

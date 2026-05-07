@@ -3,20 +3,17 @@ package chunkychains.core
 import scala.collection.mutable
 import SimpleGraph.*
 
-case class SimpleGraph private (vertices: IndexedSeq[Vertex], opts: Options):
-  import opts.*
+case class SimpleGraph private (vertices: IndexedSeq[Vertex]):
 
   val numberOfVertices = vertices.size
   def apply(i: Int) = vertices(i)
 
-  if noIsolatedVertices && vertices.exists(_.neighbors.isEmpty) then
+  def assertNoIsolatedVertices = if vertices.exists(_.neighbors.isEmpty) then
     sys.error(s"isolated vertex: ${vertices.find(_.neighbors.isEmpty)}")
-  if noMultiEdges
-    && vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size)
+  def assertNoMultiEdges = if vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size)
   then sys.error("multi edges")
-  if noDisconnectedGraph
-    && breadthFirstSearch(this, 0).size != numberOfVertices
-  then sys.error("graph disconnected")
+  def assertConnected =
+    if breadthFirstSearch(this, 0).size != numberOfVertices then sys.error("graph disconnected")
 
   lazy val numberOfEdges = vertices.map(_.neighbors.size).sum / 2
   lazy val edges = for
@@ -66,27 +63,7 @@ object SimpleGraph:
       case "outgoing"   => Outgoing
       case "undirected" => Undirected
 
-  case class Options(
-      noIsolatedVertices: Boolean,
-      noMultiEdges: Boolean,
-      noDisconnectedGraph: Boolean
-  ):
-    def withNoIsolatedVertices = copy(noIsolatedVertices = true)
-    def withNoMultiEdges = copy(noMultiEdges = true)
-    def withNoDisconnectedGraph = copy(noDisconnectedGraph = true)
-
-  val noChecks = Options(false, false, false)
-  val options = noChecks
-  val allChecks = Options(true, true, true)
-
-  def apply(vertices: IndexedSeq[Vertex]) = new SimpleGraph(vertices, allChecks)
-
-  def fromUnsafe(vertices: IndexedSeq[Vertex]) =
-    new SimpleGraph(vertices, noChecks) with SecondParamList
-
-  trait SecondParamList:
-    self: SimpleGraph =>
-    def apply(opts: Options) = new SimpleGraph(self.vertices, opts)
+  def apply(vertices: IndexedSeq[Vertex]) = new SimpleGraph(vertices)
 
   given Ordering[Edge] = Ordering.by(Tuple.fromProductTyped)
 
@@ -174,14 +151,12 @@ object SimpleGraph:
         Vertex(u, nbrs)
 
     def mkGraph = SimpleGraph(mkVertices)
-    def mkGraphUnsafe(opts: SimpleGraph.Options) =
-      SimpleGraph.fromUnsafe(mkVertices)(opts)
 
     def debug = s"size=$size half-edges=${halfEdges.mkString("[", ", ", "]")}"
   end GraphBuffer
 
   object GraphBuffer:
-    def empty = GraphBuffer(SimpleGraph.fromUnsafe(IndexedSeq()))
+    def empty = GraphBuffer(SimpleGraph(IndexedSeq()))
     def reserve(size: Int) =
       val res = GraphBuffer.empty
       if size > 0 then res.addVertex(size - 1)

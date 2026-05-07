@@ -17,6 +17,7 @@ object Algos:
       case "pca*"  => Adaptive.usePCA(simpleGraph, c, seed).ccOrder()
       case "cmk*"  => Adaptive.useCMK(simpleGraph, c, seed).ccOrder()
       case "nchc*" => Adaptive.useNCHC(simpleGraph, c, seed).ccOrder()
+      case "safe"  => Adaptive.safeStartNCHC(simpleGraph, c, seed).safeStart()
     val (binSizes = binSizes) = OrderedCC(simpleGraph, c, order)
     val buckets = OrderedCC.mkBuckets(order, binSizes)
     ClusterGraph.fromBuckets(simpleGraph, buckets.wrap)

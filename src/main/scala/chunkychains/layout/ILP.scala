@@ -11,24 +11,24 @@ import core.{ClusterGraph, SimpleGraph}, SimpleGraph.*, ILP.*
   for
     dot <- os.list(inPath).filter(_.ext == "gv");
     graph <- GraphIO.safeReadGv(dot).toOption
-    // binSize <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
-    binSize <- Seq(4, 8, 12)
+    binCapacity <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
+  // binCapacity <- Seq(4, 8, 12) if graph.numberOfVertices > 2 * binCapacity
   do
     // val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
     println:
-      s"[SUCCESS] ${dot.baseName}.gv: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binSize"
-    val taskname = s"${dot.baseName}_c${binSize}"
+      s"[SUCCESS] ${dot.baseName}.gv: n=${graph.numberOfVertices} m=${graph.numberOfEdges} c=$binCapacity"
+    val taskname = s"${dot.baseName}_c${binCapacity}"
     val ilp = mkChunkyChainIlpMax2(
       graph,
-      binSize,
+      binCapacity,
       useSecondaryObjective = false,
       useSymmetryConstraints = false
     )
     os.write(outPath / s"$taskname.lp", ilp)
-    os.write(outPath / s"$taskname.ord", branchPrio(taskname, graph, binSize))
+    os.write(outPath / s"$taskname.ord", branchPrio(taskname, graph, binCapacity))
     if mipStartMode != "none" then
-      val cg = Algos.arrangeHeur(graph, binSize, mipStartMode)
-      os.write(outPath / s"$taskname.mst", mipStart(taskname, cg, binSize))
+      val cg = Algos.arrangeHeur(graph, binCapacity, mipStartMode)
+      os.write(outPath / s"$taskname.mst", mipStart(taskname, cg, binCapacity))
   end for
 end gv2lp
 

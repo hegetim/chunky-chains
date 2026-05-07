@@ -62,7 +62,8 @@ object ClusterGraph:
       for e @ Edge(u, v) <- g.edges do
         if (g.cluster(u) - g.cluster(v)).abs < 2 then buf += e
         else edges += e
-      val simple = buf.mkGraphUnsafe(SimpleGraph.options.withNoMultiEdges)
+      val simple = buf.mkGraph
+      simple.assertNoMultiEdges
       (graph = ClusterGraph(simple, g.mapping), longEdges = edges.toSeq)
     else (graph = g, longEdges = Seq.empty)
 end ClusterGraph

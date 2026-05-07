@@ -38,7 +38,6 @@ end mkResultLine
     // binCap = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3
     // binCap <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
     // depthLimit = graph.numberOfEdges / 10
-    depthLimit = -1
     binCap <- Seq(4, 8, 12)
     // binCap <- 15 to 20
     (mode, mkOrder) <- Seq(
@@ -47,9 +46,9 @@ end mkResultLine
       "cmk" -> (() => CuthillMcKee.bruteForceStart(graph).order),
       "nchc" -> (() => NodeCentroidHillClimbing(graph).run().order),
       // "bfs*" -> (() => Adaptive.useBFS(graph, binCap, seed).ccOrder(depthLimit)),
-      "pca*" -> (() => Adaptive.usePCA(graph, binCap, seed).ccOrder(depthLimit)),
-      "cmk*" -> (() => Adaptive.useCMK(graph, binCap, seed).ccOrder(depthLimit)),
-      "nchc*" -> (() => Adaptive.useNCHC(graph, binCap, seed).ccOrder(depthLimit))
+      "pca*" -> (() => Adaptive.usePCA(graph, binCap, seed).ccOrder()),
+      "cmk*" -> (() => Adaptive.useCMK(graph, binCap, seed).ccOrder()),
+      "nchc*" -> (() => Adaptive.useNCHC(graph, binCap, seed).ccOrder())
     )
   do
     println(s"--> c=$binCap $mode")

@@ -23,7 +23,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
   val longEdgeGraph =
     val buf = GraphBuffer.reserve(emb.numberOfVertices)
     buf ++= emb.longEdges
-    buf.mkGraphUnsafe(SimpleGraph.noChecks)
+    buf.mkGraph
 
   val radius =
     def groupSize(cid: Int, side: LR) =
