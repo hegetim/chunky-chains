@@ -14,6 +14,7 @@
 *.log
 *.svg
 *.csv
+*.dat
 /*.html
 
 ilps/

@@ -101,8 +101,7 @@ object ConGreedy:
       if i >= 0 then
         val degSumL = res.take(i).map(g(_).degree).sum
         val degSumR = res.drop(i + 1).map(g(_).degree).sum
-        for j <- if degSumL > degSumR then 0 to i else i + 1 to res.size do
-          marks(j) = 0.5
+        for j <- if degSumL > degSumR then 0 to i else i + 1 to res.size do marks(j) = 0.5
       else if v == n then
         val degSum = res.map(g(_).degree).sum
         var d = 0
@@ -131,8 +130,7 @@ object ConGreedy:
           edgesToNextCluster
             .map(e => if nextCluster(e.to) then e.from else e.to)
             .filter(placed(_))
-        else
-          g(v).neighbors.filter(u => placed(u) || nextCluster(u) && placed(n))
+        else g(v).neighbors.filter(u => placed(u) || nextCluster(u) && placed(n))
       res
     end placedNeighbors
 
@@ -150,8 +148,7 @@ object ConGreedy:
           else tickUnplaced(here)
       else
         for u <- g(v).neighbors do
-          if placed(u) || nextCluster(u) && placed(n) then
-            closed += edgeId(u, v)
+          if placed(u) || nextCluster(u) && placed(n) then closed += edgeId(u, v)
           else tickUnplaced(u)
       end if
     end place

@@ -1,8 +1,7 @@
 package chunkychains
 package layout
 
-import chunkychains.core.{ClusterGraph, SimpleGraph},
-  SimpleGraph.AdjacencyMatrix
+import chunkychains.core.{ClusterGraph, SimpleGraph}, SimpleGraph.AdjacencyMatrix
 import collection.mutable
 
 import ImproveClusters.*
@@ -51,8 +50,7 @@ class ImproveClusters(g: ClusterGraph):
         .flatMap: i =>
           (0 until next.length).map: j =>
             val score =
-              here(i).score + next(j).score
-                - (if adj(here(i).id, next(j).id) then 2 else 0)
+              here(i).score + next(j).score - (if adj(here(i).id, next(j).id) then 2 else 0)
             (i = i, j = j, score = score)
         .filter(_.score > 0)
         .maxByOption(_.score) match
@@ -71,11 +69,7 @@ class ImproveClusters(g: ClusterGraph):
 end ImproveClusters
 
 object ImproveClusters:
-  private[ImproveClusters] class Rec(
-      val id: Int,
-      var intra: Int,
-      var inter: Int
-  ):
+  private[ImproveClusters] class Rec(val id: Int, var intra: Int, var inter: Int):
     def score = inter - intra
     def swap(otherIsAdjacent: Boolean) =
       val tmp = intra

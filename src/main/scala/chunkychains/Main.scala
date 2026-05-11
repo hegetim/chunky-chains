@@ -40,7 +40,7 @@ end orderedBucketIntegrity
   val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
   os.write.over(out, dot)
 
-@main def drawPearlChainFromFile(file: os.Path, out: os.Path) =
+@main def drawPearlChainFromFile(file: os.Path, out: os.Path, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)
   val c = in.graphAttributes.bucketCapacity
   val (buckets = buckets) = OrderedCC.refineClustering(in.clusterGraph, c, seed)
@@ -51,6 +51,6 @@ end orderedBucketIntegrity
   val styles =
     PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
   val svg =
-    PearlChainDrawing.withDefaults(c => c, styles)(emb, in.vertexLabels).mkSvg
+    PearlChainDrawing.withDefaults(_.copy(useSafeGeo = safeGeo), styles)(emb, in.vertexLabels).mkSvg
   os.write.over(out, SvgUtils.wrapHtml(svg, file.baseName))
 end drawPearlChainFromFile
