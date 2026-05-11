@@ -145,7 +145,8 @@ object PearlChainStyles:
           css.fontSize := config.labelFont.size * 0.85,
           css.fontFamily := "sans-serif",
           css.css("fill") := "#000000",
-          css.textDecoration.underline
+          css.textDecoration.underline,
+          css.cursor.pointer
         )
       forTheParentSvg(cls("parent")(css.backgroundColor := "#ffffff"))
   end attrsLight

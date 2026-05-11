@@ -6,7 +6,8 @@ import core.SimpleGraph, SimpleGraph.{GraphBuffer, Edge, Vertex}
 import Vec2D.fromPolar, Geometry.intersectCircles
 import SvgUtils.FontSettings
 
-import scalatags.Text.implicits.*, scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.*
+import scalatags.Text as tags, scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
+  scalatags.Text.svgAttrs.*
 
 import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
@@ -47,6 +48,7 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
     def la = if (toPhi + 2 * pi - fromPhi) % (2 * pi) >= pi then "1" else "0"
     SvgFrag(
       frag = path(
+        id := s"v$vtx",
         css.vertexClasses(vtx),
         d := s"M ${from + center} A $radius,$radius 0,$la,0 ${to + center}"
       ),
@@ -217,6 +219,9 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
             case LT.Vertex(v)   => css.vertexLabelClasses(v)
             case LT.LongEdge(e) => css.longEdgeLabelClasses(e)
           ),
+          tpe match
+            case _: LT.Vertex   => Option.empty[Modifier]
+            case LT.LongEdge(e) => Some(tags.attrs.attr("meta-target") := s"v${e.to}"),
           s
         ),
         bbCenter = bbc + center,

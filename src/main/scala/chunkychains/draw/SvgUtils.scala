@@ -1,10 +1,9 @@
 package chunkychains.draw
 
 import scala.annotation.targetName
-import scalatags.Text.svgTags.*,
-  scalatags.Text.svgAttrs.{attr => _, tag => _, *}, scalatags.stylesheet.*,
-  scalatags.Text.styles as css, scalatags.Text.short.{attr => _, tag => _, *},
-  scalatags.Text.TypedTag
+import scalatags.Text.svgTags.*, scalatags.Text.svgAttrs.{attr => _, tag => _, *},
+  scalatags.stylesheet.*, scalatags.Text.styles as css,
+  scalatags.Text.short.{attr => _, tag => _, *}, scalatags.Text.TypedTag
 
 object SvgUtils:
 
@@ -17,7 +16,21 @@ object SvgUtils:
           *.name := "viewport",
           *.content := "width=device-width,initial-scale=1"
         ),
-        tag("title")(title)
+        tag("title")(title),
+        script(
+          raw("""const handleLongEdge = (ev) => {
+                |  const target = ev.target.getAttribute('meta-target');
+                |  document.getElementById(target).scrollIntoView();
+                |};
+                |const armLongEdgeLabels = () => {
+                |  const longEdges = document.querySelectorAll(".long-edge-label");
+                |  for (const lel of longEdges) {
+                |    lel.onclick = (ev) => handleLongEdge(ev);
+                |  }
+                |  console.log(`document loaded.  ${longEdges.length} long edges augmented.`);
+                |}
+                |document.addEventListener("DOMContentLoaded", armLongEdgeLabels);""".stripMargin)
+        )
       ),
       body(
         css.margin := 0,
