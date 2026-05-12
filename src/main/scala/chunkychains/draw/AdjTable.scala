@@ -2,10 +2,33 @@ package chunkychains
 package draw
 
 import core.SimpleGraph
+import layout.NodeCentroidHillClimbing
 
 object AdjTable:
-  def printGraph(g: SimpleGraph) = println(SimpleGraph.bipartition(g))
+  def printBiGraph(g: SimpleGraph, labels: IndexedSeq[String]) =
+    val order = NodeCentroidHillClimbing(g).run().order
+    val columns = SimpleGraph.bipartition(g).get
+    val adj = SimpleGraph.AdjacencyMatrix(g)
+    val columnsOrdered = order.filter(columns(_))
+    val rowsOrdered = order.filter(!columns(_))
+
+    val tableHeader = s"\\begin{tabular}{l${Array.fill(columns.size)("c").mkString}}"
+    val columnHeader = columnsOrdered
+      .map(v => s"\\rot{${labels(v)}}")
+      .mkString("\t & ", " & ", " \\\\")
+    println:
+      s"""$tableHeader
+         |$columnHeader
+         |${rowsOrdered
+          .map: row =>
+            columnsOrdered
+              .map(col => if adj(row, col) then "##" else "  ")
+              .mkString(s"${labels(row)} & ", " & ", "")
+          .mkString(" \\\\\n")}
+         |\\end{tabular}""".stripMargin
+  end printBiGraph
+end AdjTable
 
 @main def testAdjTable(path: os.Path) =
   val in = GraphIO.readGv(path)
-  AdjTable.printGraph(in.simpleGraph)
+  AdjTable.printBiGraph(in.simpleGraph, in.vertexLabels)

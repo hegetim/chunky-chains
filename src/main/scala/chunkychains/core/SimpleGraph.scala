@@ -115,7 +115,7 @@ object SimpleGraph:
         if !partA(u) && !partB(u) then partA += u
         if partA(u) then for v <- g(u).neighbors do if partA(v) then failed = true else partB += v
         if partB(u) then for v <- g(u).neighbors do if partB(v) then failed = true else partA += v
-    Option.unless(failed)(partA.toImmutable)
+    Option.unless(failed)((if partA.size < partB.size then partA else partB).toImmutable)
 
   class GraphBuffer(g: SimpleGraph):
     private var size = g.numberOfVertices
