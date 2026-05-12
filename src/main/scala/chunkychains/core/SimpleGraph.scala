@@ -107,6 +107,16 @@ object SimpleGraph:
     for (v, i) <- order.zipWithIndex do f(v) = i
     g.edges.map(e => (f(e.from) - f(e.to)).abs).max
 
+  def bipartition(g: SimpleGraph) =
+    val (partA, partB) = (mutable.BitSet.empty, mutable.BitSet.empty)
+    var failed = false
+    for start <- 0 until g.numberOfVertices if !partA(start) && !partB(start) do
+      for u <- breadthFirstSearch(g, start) do
+        if !partA(u) && !partB(u) then partA += u
+        if partA(u) then for v <- g(u).neighbors do if partA(v) then failed = true else partB += v
+        if partB(u) then for v <- g(u).neighbors do if partB(v) then failed = true else partA += v
+    Option.unless(failed)(partA.toImmutable)
+
   class GraphBuffer(g: SimpleGraph):
     private var size = g.numberOfVertices
     private val halfEdges =
