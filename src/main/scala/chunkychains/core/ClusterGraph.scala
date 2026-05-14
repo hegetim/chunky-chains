@@ -64,6 +64,8 @@ object ClusterGraph:
         else edges += e
       val simple = buf.mkGraph
       simple.assertNoMultiEdges
-      (graph = ClusterGraph(simple, g.mapping), longEdges = edges.toSeq)
+      val res = ClusterGraph(simple, g.mapping)
+      assert(!res.hasLongEdges && res.edgeRating.long == 0, "failed to strip long edges")
+      (graph = res, longEdges = edges.toSeq)
     else (graph = g, longEdges = Seq.empty)
 end ClusterGraph

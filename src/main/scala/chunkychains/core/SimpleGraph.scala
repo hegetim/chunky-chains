@@ -8,12 +8,19 @@ case class SimpleGraph private (vertices: IndexedSeq[Vertex]):
   val numberOfVertices = vertices.size
   def apply(i: Int) = vertices(i)
 
-  def assertNoIsolatedVertices = if vertices.exists(_.neighbors.isEmpty) then
-    sys.error(s"isolated vertex: ${vertices.find(_.neighbors.isEmpty)}")
-  def assertNoMultiEdges = if vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size)
-  then sys.error("multi edges")
-  def assertConnected =
-    if breadthFirstSearch(this, 0).size != numberOfVertices then sys.error("graph disconnected")
+  lazy val hasIsolatedVertices = vertices.exists(_.neighbors.isEmpty)
+  lazy val hasMultiEdges = vertices.exists(v => v.neighbors.size != v.neighbors.distinct.size)
+  lazy val isDisconnected = breadthFirstSearch(this, 0).size != numberOfVertices
+  lazy val isDirected = vertices.exists(v => v.neighbors.exists(!this(_).neighbors.contains(v.id)))
+
+  def assertNoIsolatedVertices =
+    if hasIsolatedVertices then sys.error(s"isolated vertex: ${vertices.find(_.neighbors.isEmpty)}")
+  def assertNoMultiEdges = if hasMultiEdges then sys.error("multi edges")
+  def assertConnected = if isDisconnected then sys.error("graph disconnected")
+  def assertUndirected = if isDirected then
+    val culprit = vertices.flatMap: v =>
+      v.neighbors.find(!this(_).neighbors.contains(v.id)).map(u => s"$v -> ${this(u)}")
+    sys.error(s"graph unintentionally directed: ${culprit.head}")
 
   lazy val numberOfEdges = vertices.map(_.neighbors.size).sum / 2
   lazy val edges = for
@@ -37,6 +44,7 @@ object SimpleGraph:
     def label = attrs.get("label").getOrElse("")
     def tpe = attrs.get("type").getOrElse("")
     def nodeColor = attrs.get("node_color").getOrElse("")
+    def strokeWidth = attrs.get("stroke_width").flatMap(_.toDoubleOption).getOrElse(4.0)
     def labelColor = attrs.get("label_color").getOrElse("")
     def originalId = attrs.get("origId").flatMap(_.toIntOption).getOrElse(-1)
     def bucket = attrs.get("bucket").flatMap(_.toIntOption).getOrElse(-1)

@@ -54,7 +54,11 @@ class ConGreedy(g: ClusterGraph):
 
     val (l, r) = state.res.splitAt(state.res.indexOf(g.numberOfVertices))
     CROSSINGS_GLOBAL_DEBUG += crossings
-    (left = l.toIndexedSeq, crossings = crossings, right = r.tail.toIndexedSeq)
+    if l.isEmpty then println(s"[WARN] empty left partition in cluster $cid")
+    if r.isEmpty then println(s"[WARN] empty right partition in cluster $cid")
+    if l.isEmpty then
+      (left = IndexedSeq(r.tail.head), crossings = crossings, right = r.tail.tail.toIndexedSeq)
+    else (left = l.toIndexedSeq, crossings = crossings, right = r.tail.toIndexedSeq)
   end orderCluster
 end ConGreedy
 
@@ -65,6 +69,7 @@ object ConGreedy:
       var unplaced: Int
   ):
     def connectivity = (-placed, unplaced)
+    override def toString() = s"$id [$placed/${placed + unplaced}]"
 
   private[ConGreedy] class State(
       g: ClusterGraph,

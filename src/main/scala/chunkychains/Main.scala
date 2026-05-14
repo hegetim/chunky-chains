@@ -22,6 +22,16 @@ object Algos:
     val buckets = OrderedCC.mkBuckets(order, binSizes)
     ClusterGraph.fromBuckets(simpleGraph, buckets.wrap)
   end arrangeHeur
+
+  def embed(in: GraphIO.ProtoGraph) =
+    in.simpleGraph.assertUndirected
+    val c = in.graphAttributes.bucketCapacity
+    val (buckets = buckets) = OrderedCC.refineClustering(in.clusterGraph, c, seed)
+    val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges:
+      ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
+    // val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges(in.clusterGraph)
+    val cgi = ImproveClusters(cg).run()
+    ConGreedy(cgi).mkPCEmbedding.copy(longEdges = long)
 end Algos
 
 @main def orderedBucketIntegrity(mode: String, path: os.Path, c: Int, out: os.Path) =
@@ -42,15 +52,17 @@ end orderedBucketIntegrity
 
 @main def drawPearlChainFromFile(file: os.Path, out: os.Path, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)
-  val c = in.graphAttributes.bucketCapacity
-  val (buckets = buckets) = OrderedCC.refineClustering(in.clusterGraph, c, seed)
-  val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges:
-    ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
-  val cgi = ImproveClusters(cg).run()
-  val emb = ConGreedy(cgi).mkPCEmbedding.copy(longEdges = long)
-  val styles =
-    PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
+  val emb = Algos.embed(in)
+  val styles = PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
   val svg =
     PearlChainDrawing.withDefaults(_.copy(useSafeGeo = safeGeo), styles)(emb, in.vertexLabels).mkSvg
   os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
-end drawPearlChainFromFile
+
+@main def drawWithDefaultStyle(file: os.Path, out: os.Path, safeGeo: Boolean) =
+  val in = GraphIO.readGv(file)
+  val emb = Algos.embed(in)
+  val svg = PearlChainDrawing
+    .withDefaults(_.copy(useSafeGeo = safeGeo), PearlChainStyles.defaultLight)(emb, in.vertexLabels)
+    .mkSvg
+  os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
+end drawWithDefaultStyle

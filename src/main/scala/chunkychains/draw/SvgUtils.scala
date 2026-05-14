@@ -18,23 +18,37 @@ object SvgUtils:
         ),
         tag("title")(title),
         script(
-          raw("""const handleLongEdge = (ev) => {
-                |  const target = ev.target.getAttribute('meta-target');
-                |  document.getElementById(target).scrollIntoView();
-                |};
-                |const armLongEdgeLabels = () => {
-                |  const longEdges = document.querySelectorAll(".long-edge-label");
-                |  for (const lel of longEdges) {
-                |    lel.onclick = (ev) => handleLongEdge(ev);
-                |  }
-                |  console.log(`document loaded.  ${longEdges.length} long edges augmented.`);
-                |}
-                |document.addEventListener("DOMContentLoaded", armLongEdgeLabels);""".stripMargin)
+          raw:
+            """const handleLongEdge = (ev) => {
+              |  const target = ev.target.getAttribute('meta-target');
+              |  document.getElementById(target).scrollIntoView();
+              |};
+              |const armLongEdgeLabels = () => {
+              |  const longEdges = document.querySelectorAll(".long-edge-label");
+              |  for (const lel of longEdges) {
+              |    lel.onclick = (ev) => handleLongEdge(ev);
+              |  }
+              |  console.log(`document loaded.  ${longEdges.length} long edges augmented.`);
+              |}
+              |document.addEventListener("DOMContentLoaded", armLongEdgeLabels);""".stripMargin
+        ),
+        tag("style")(
+          raw:
+            """@media (orientation: landscape) {
+            |  svg {
+            |    width: 1280px;
+            |  }
+            |}
+            |@media (orientation: portrait) {
+            |  svg {
+            |    width: 100vw;
+            |  }
+            |}""".stripMargin
         )
       ),
       body(
         css.margin := 0,
-        svg(css.width := "100vw")
+        svg
       )
     )
 

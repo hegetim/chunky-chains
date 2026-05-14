@@ -31,7 +31,8 @@ object PearlChainStyles:
           css.fontSize := config.labelFont.size * 0.85,
           css.fontFamily := "sans-serif",
           css.css("fill") := "#ffffff",
-          css.textDecoration.underline
+          css.textDecoration.underline,
+          css.cursor.pointer
         )
       forAllLongEdgeLeaders:
         cls("long-edge-leader")(
@@ -40,6 +41,42 @@ object PearlChainStyles:
           css.css("fill") := "none"
         )
       forTheParentSvg(cls("parent")(css.backgroundColor := "#222226"))
+
+  def defaultLight(config: PearlChainDrawing.Config) =
+    styles:
+      forAllVertices:
+        cls("node-arc")(
+          css.css("stroke") := "#1f78b4",
+          css.css("stroke-width") := 4,
+          css.css("fill") := "none"
+        )
+      forAllShortEdges:
+        cls("edge-arc")(
+          css.css("stroke") := "#000000",
+          css.css("stroke-width") := 1,
+          css.css("fill") := "none"
+        )
+      forAllVertexLabels:
+        cls("vertex-label")(
+          css.fontSize := config.labelFont.size,
+          css.fontFamily := "sans-serif",
+          css.css("fill") := "#000000"
+        )
+      forAllLongEdgeLabels:
+        cls("long-edge-label")(
+          css.fontSize := config.labelFont.size * 0.85,
+          css.fontFamily := "sans-serif",
+          css.css("fill") := "#808080",
+          css.textDecoration.underline,
+          css.cursor.pointer
+        )
+      forAllLongEdgeLeaders:
+        cls("long-edge-leader")(
+          css.css("stroke") := "#e31a1c",
+          css.css("stroke-width") := 1,
+          css.css("fill") := "none"
+        )
+      forTheParentSvg(cls("parent")(css.backgroundColor := "#ffffff"))
 
   def highlightPath(path: Seq[Int], config: PearlChainDrawing.Config) =
     val pathEdges = path
@@ -79,7 +116,8 @@ object PearlChainStyles:
         cls("long-edge-label")(
           css.fontSize := config.labelFont.size * 0.85,
           css.fontFamily := "sans-serif",
-          css.textDecoration.underline
+          css.textDecoration.underline,
+          css.cursor.pointer
         )
       forAllLongEdgeLeaders:
         cls("long-edge-leader")(
@@ -112,6 +150,7 @@ object PearlChainStyles:
   ) =
     val byNodeColor = byAttr(vAttrs, _.nodeColor)
     val byNodeLabelColor = byAttr(vAttrs, _.labelColor)
+    val byNodeStrokeWidth = byAttr(vAttrs, _.strokeWidth.toString)
     val byEdgeColor = byAttr(eAttrs, _.edgeColor)
     styles:
       forAllVertices:
@@ -126,14 +165,13 @@ object PearlChainStyles:
           css.css("fill") := "#000000"
         )
       for (color, (id, vs)) <- byNodeColor do
-        forVerticesIn(vs*):
-          cls(s"node-arc-color-$id")(css.css("stroke") := color)
+        forVerticesIn(vs*)(cls(s"node-arc-color-$id")(css.css("stroke") := color))
+      for (strokeWidth, (id, vs)) <- byNodeStrokeWidth do
+        forVerticesIn(vs*)(cls(s"node-arc-width-$id")(css.css("stroke-width") := strokeWidth))
       for (labelColor, (id, vs)) <- byNodeLabelColor do
-        forVertexLabelsIn(vs*):
-          cls(s"vertex-label-color-$id")(css.css("fill") := labelColor)
+        forVertexLabelsIn(vs*)(cls(s"vertex-label-color-$id")(css.css("fill") := labelColor))
       (forAllShortEdges & forAllLongEdgeLeaders):
         cls("edge-arc")(
-          //
           css.css("stroke-width") := 1,
           css.css("fill") := "none"
         )

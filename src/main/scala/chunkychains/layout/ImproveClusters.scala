@@ -14,9 +14,15 @@ class ImproveClusters(g: ClusterGraph):
   println(s"[DEBUG] before: ${g.edgeRating}")
 
   def run() =
-    (0 until g.numberOfClusters - 1).foreach(improveCluster)
+    for cid <- (0 until g.numberOfClusters - 1) do while improveCluster(cid) do ()
     val res = ClusterGraph(g.asSimple, buckets.wrap)
+    assert(!res.hasLongEdges, "improve produced long edges")
     println(s"[DEBUG] after: ${res.edgeRating}")
+    res
+
+  private def verticesInCluster(cid: Int) =
+    val res = mutable.ArrayBuffer.empty[Int]
+    for (bucket, vtx) <- buckets.iterator.zipWithIndex do if bucket == cid then res += vtx
     res
 
   private def swap(u: Int, v: Int) =
@@ -29,51 +35,39 @@ class ImproveClusters(g: ClusterGraph):
     val next = mutable.ArrayBuffer.empty[Rec]
 
     for
-      u <- g.verticesInCluster(cid)
-      if g(u).neighbors.forall(g.cluster(_) >= cid)
+      u <- verticesInCluster(cid)
+      if g(u).neighbors.forall(buckets(_) >= cid)
     do
-      val intra = g(u).neighbors.count(g.cluster(_) == cid)
-      val inter = g(u).neighbors.count(g.cluster(_) == cid + 1)
+      val intra = g(u).neighbors.count(buckets(_) == cid)
+      val inter = g(u).neighbors.count(buckets(_) == cid + 1)
       here += Rec(u, intra, inter)
 
     for
-      u <- g.verticesInCluster(cid + 1)
-      if g(u).neighbors.forall(g.cluster(_) <= cid + 1)
+      u <- verticesInCluster(cid + 1)
+      if g(u).neighbors.forall(buckets(_) <= cid + 1)
     do
-      val intra = g(u).neighbors.count(g.cluster(_) == cid + 1)
-      val inter = g(u).neighbors.count(g.cluster(_) == cid)
+      val intra = g(u).neighbors.count(buckets(_) == cid + 1)
+      val inter = g(u).neighbors.count(buckets(_) == cid)
       next += Rec(u, intra, inter)
 
-    var canImprove = here.nonEmpty && next.nonEmpty
-    while canImprove do
-      (0 until here.length)
-        .flatMap: i =>
-          (0 until next.length).map: j =>
-            val score =
-              here(i).score + next(j).score - (if adj(here(i).id, next(j).id) then 2 else 0)
-            (i = i, j = j, score = score)
-        .filter(_.score > 0)
-        .maxByOption(_.score) match
-        case Some((i, j, s)) =>
-          println(s"[DEBUG] cluster #$cid: swapping $i <-> $j (score: $s)")
-          here(i).swap(adj(here(i).id, next(j).id))
-          next(j).swap(adj(here(i).id, next(j).id))
-          swap(here(i).id, next(j).id)
-          val tmp = here(i)
-          here(i) = next(j)
-          next(j) = tmp
-        case None => canImprove = false
-      end match
-    end while
+    val best =
+      if here.nonEmpty && next.nonEmpty then
+        (for u <- here; v <- next yield
+          val score = u.score + v.score - (if adj(u.id, v.id) then 2 else 0)
+          (u = u, v = v, score = score)
+        ).filter(_.score > 0).maxByOption(_.score)
+      else None
+
+    best match
+      case Some((u = u, v = v, score = score)) =>
+        println(s"[DEBUG] cluster #$cid: swapping ${u.id} <-> ${v.id} (score: $score)")
+        swap(u.id, v.id)
+        true
+      case None => false
   end improveCluster
 end ImproveClusters
 
 object ImproveClusters:
-  private[ImproveClusters] class Rec(val id: Int, var intra: Int, var inter: Int):
+  private[ImproveClusters] case class Rec(id: Int, intra: Int, inter: Int):
     def score = inter - intra
-    def swap(otherIsAdjacent: Boolean) =
-      val tmp = intra
-      intra = inter - (if otherIsAdjacent then 1 else 0)
-      inter = tmp + (if otherIsAdjacent then 1 else 0)
-  end Rec
-end ImproveClusters
+    override def toString() = s"$id [$intra|$inter]"
