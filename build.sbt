@@ -13,7 +13,7 @@ lazy val root = (project in file("."))
       "org.jgrapht" % "jgrapht-io" % "1.5.3",
       "org.apache.commons" % "commons-math3" % "3.6.1"
     ),
-    scalacOptions ++= Seq("-deprecation", "-feature", "-Wunused:all")
+    scalacOptions ++= Seq("-deprecation", "-explain-cyclic", "-feature", "-Wunused:all")
   )
 
 enablePlugins(JavaAppPackaging)

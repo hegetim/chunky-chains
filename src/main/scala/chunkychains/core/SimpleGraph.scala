@@ -16,7 +16,8 @@ case class SimpleGraph private (vertices: IndexedSeq[Vertex]):
   def assertNoIsolatedVertices =
     if hasIsolatedVertices then sys.error(s"isolated vertex: ${vertices.find(_.neighbors.isEmpty)}")
   def assertNoMultiEdges = if hasMultiEdges then sys.error("multi edges")
-  def assertConnected = if isDisconnected then sys.error("graph disconnected")
+  def assertConnected =
+    if hasIsolatedVertices || isDisconnected then sys.error("graph disconnected")
   def assertUndirected = if isDirected then
     val culprit = vertices.flatMap: v =>
       v.neighbors.find(!this(_).neighbors.contains(v.id)).map(u => s"$v -> ${this(u)}")

@@ -5,29 +5,32 @@ import util.Random
 import concurrent.duration.Duration
 import collection.mutable
 
-import core.SimpleGraph, SimpleGraph.*, PerfectChain.*, MatrixTools.*
+import core.{SimpleGraph, ClusterGraph}, SimpleGraph.*, PerfectChain.*, MatrixTools.*
 import CuthillMcKee as CM
 
-@main def lzero(path: os.Path) =
-  val graph = GraphIO.safeReadGv(path).getOrElse(sys.exit(1))
+@main def bucketWidthOr(path: os.Path, minCapacity: Int): Unit =
+  if !os.isDir(path) then sys.error(s"$path is not a directory")
 
-  val lspath = longestShortestPath(graph)
-  val forest = mkConnectingForest(graph, lspath)
-
-  val opt = binSearch(cMin(graph), cMax(graph)): binCapacity =>
-    val start = System.nanoTime()
-    val res =
-      PerfectChain.fromLongestShortestPath(graph, binCapacity, lspath, forest)
-
+  for dotFile <- os.list(path).filter(_.ext == "gv") do
+    val in = GraphIO.readGv(dotFile)
     println:
-      val time = Duration.fromNanos(System.nanoTime() - start).toMillis / 1000.0
-      val solution = res.fold("infeasible")(_.mkString("[", ", ", "]"))
-      s"${path.baseName};lzero-longest-shortest-path;$binCapacity;${time}s;$solution"
+      s"[DEBG] file=$dotFile n=${in.simpleGraph.numberOfVertices} m=${in.simpleGraph.numberOfEdges}"
+    val (bucketWidth, clustering) =
+      val bw = binSearchMinC(in.simpleGraph)
+      if bw.c < minCapacity then
+        val buckets = OrderedCC
+          .refineClustering(in.simpleGraph, bw.clustering.wrap, minCapacity, 0x99c0ffee)
+          .buckets
+        minCapacity -> buckets
+      else bw.c -> bw.clustering
+    end val
 
-    res.isDefined
-
-  println(s"${path.baseName};minimum-c;$opt;;")
-end lzero
+    val cg = ClusterGraph.fromBuckets(in.simpleGraph, clustering.wrap)
+    in.graphAttributes += "bucketCap" -> bucketWidth.toString
+    val out = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+    os.write.over(path / s"${dotFile.baseName}_c$bucketWidth.gv", out)
+  end for
+end bucketWidthOr
 
 @main def lzero2(path: os.Path, binCapacity: Int) =
   val graph = GraphIO.safeReadGv(path).getOrElse(sys.exit(1))
@@ -367,15 +370,18 @@ object PerfectChain:
     bandwidth(g, order)
 
   def binSearchMinC(g: SimpleGraph, init: Option[IndexedSeq[Edge]] = None) =
+    g.assertConnected
     val tree = init.getOrElse(bfsSpanningTree(g, g.vertices.maxBy(_.degree).id))
+    val nchc = NodeCentroidHillClimbing(g).run()
 
-    var bestC = Int.MaxValue
-    var bestClustering = Array.empty[Int]
+    var bestC = nchc.bw
+    var bestClustering = OrderedCC.mkBuckets(nchc.order, OrderedCC(g, bestC, nchc.order).binSizes)
 
-    binSearch(cMin(g), cMax(g)): capacity =>
+    binSearch(cMin(g), bestC): capacity =>
       println(s"[INFO] trying capacity $capacity ...")
       val res = fromSpanningTree(g, capacity, tree)
       res.foreach: clusters =>
+        assert(clusters.nonEmpty, "clusters was empty")
         bestC = capacity
         bestClustering = clusters
       res.isDefined
