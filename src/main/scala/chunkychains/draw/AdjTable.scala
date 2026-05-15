@@ -12,20 +12,22 @@ object AdjTable:
     val columnsOrdered = order.filter(columns(_))
     val rowsOrdered = order.filter(!columns(_))
 
-    val tableHeader = s"\\begin{tabular}{l${Array.fill(columns.size)("c").mkString}}"
+    val tableHeader = s"\\begin{tabular}{l ${Array.fill(columns.size)("c").mkString("|")}}"
     val columnHeader = columnsOrdered
       .map(v => s"\\rot{${labels(v)}}")
-      .mkString("\t & ", " & ", " \\\\")
+      .mkString("     & ", " & ", " \\\\")
     println:
-      s"""$tableHeader
+      s"""\\bgroup\\arrayrulecolor{PKlightgray}
+         |$tableHeader
          |$columnHeader
          |${rowsOrdered
           .map: row =>
             columnsOrdered
-              .map(col => if adj(row, col) then "##" else "  ")
+              .map(col => if adj(row, col) then "\\cbullet{##}" else "  ")
               .mkString(s"${labels(row)} & ", " & ", "")
           .mkString(" \\\\\n")}
-         |\\end{tabular}""".stripMargin
+         |\\end{tabular}
+         |\\egroup""".stripMargin
   end printBiGraph
 end AdjTable
 
