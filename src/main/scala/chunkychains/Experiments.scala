@@ -77,18 +77,18 @@ end debugNchc
 @main def graphBasics(inPath: os.Path) =
   if !os.isDir(inPath) then sys.error(s"$inPath is not a directory")
 
-  val results = mutable.ArrayBuffer("file;n;m;max-deg;diam")
+  val results = mutable.ArrayBuffer("file;n;m;c;max-deg;diam;intra;inter;long")
 
-  for
-    dot <- os.list(inPath).filter(_.ext == "gv")
-    graph <- GraphIO.safeReadGv(dot).toOption
-  do
-    val (name, n, m) = (dot.baseName, graph.numberOfVertices, graph.numberOfEdges)
-    val maxDeg = graph.vertices.map(_.degree).max
+  for dot <- os.list(inPath).filter(_.ext == "gv") do
+    val in = GraphIO.readGv(dot)
+    val (name, n, m) = (dot.baseName, in.simpleGraph.numberOfVertices, in.simpleGraph.numberOfEdges)
+    val maxDeg = in.simpleGraph.vertices.map(_.degree).max
     val diam =
-      val pseudoWeighted = MatrixTools.withUnitWeights(graph, 1.0)
-      MatrixTools.floydWarshallApsp(graph.numberOfVertices, pseudoWeighted).largestEntry.value.toInt
-    results += s"$name;$n;$m;$maxDeg;$diam"
+      val pseudoWeighted = MatrixTools.withUnitWeights(in.simpleGraph, 1.0)
+      MatrixTools.floydWarshallApsp(n, pseudoWeighted).largestEntry.value.toInt
+    val c = in.graphAttributes.bucketCapacity
+    val (intra, inter, long) = if c > 0 then in.clusterGraph.edgeRating else (-1, -1, -1)
+    results += s"$name;$n;$m;$c;$maxDeg;$diam;$intra;$inter;$long"
   end for
 
   os.write.over(os.pwd / s"${inPath.baseName}_basics.csv", results.mkString("\n"))
