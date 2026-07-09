@@ -3,6 +3,8 @@ package chunkychains
 import core.{ClusterGraph, SimpleGraph}
 import layout.*
 import draw.{PearlChainDrawing, PearlChainStyles, SvgUtils}
+import chunkychains.optimize.BucketIntegrity
+import chunkychains.optimize.ORTools
 
 private val seed = 0x99c0ffee
 
@@ -41,6 +43,15 @@ end Algos
   val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
   os.write.over(out, dot)
 end orderedBucketIntegrity
+
+@main def milpBucketIntegrity(path: os.Path, c: Int, out: os.Path, solver: Int) =
+  val in = GraphIO.readGv(path)
+  val cg = BucketIntegrity.milp(in.simpleGraph, c, ORTools.MilpSolver.fromOrdinal(solver)) getOrElse
+    sys.error(s"Could not solve MILP for ${path.baseName}")
+  in.graphAttributes += "bucketCap" -> c.toString
+  val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+  os.write.over(out, dot)
+end milpBucketIntegrity
 
 @main def branchingBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)

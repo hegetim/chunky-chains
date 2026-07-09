@@ -1,5 +1,5 @@
 package chunkychains
-package layout
+package optimize
 
 import collection.{BitSet, mutable}
 import core.{ClusterGraph, SimpleGraph}, SimpleGraph.*, ILP.*
@@ -11,7 +11,7 @@ import core.{ClusterGraph, SimpleGraph}, SimpleGraph.*, ILP.*
   for
     dot <- os.list(inPath).filter(_.ext == "gv");
     graph <- GraphIO.safeReadGv(dot).toOption
-    binCapacity <- PerfectChain.cMin(graph) to PerfectChain.cMax(graph)
+    binCapacity <- layout.PerfectChain.cMin(graph) to layout.PerfectChain.cMax(graph)
   // binCapacity <- Seq(4, 8, 12) if graph.numberOfVertices > 2 * binCapacity
   do
     // val binSize = Math.sqrt(graph.numberOfVertices / 2.0).toInt max 3

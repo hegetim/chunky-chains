@@ -1,5 +1,5 @@
 package chunkychains
-package layout
+package optimize
 
 import core.{SimpleGraph, ClusterGraph}
 

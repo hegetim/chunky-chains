@@ -243,8 +243,7 @@ import Model.*, Parse.*
         keys
           .map: key =>
             val res = rt(key).quantile(q)
-            if key == "gurobi" then if res >= 600 then "nan" else res.toString
-            else if key == "highs" then if res >= 1200 then "nan" else res.toString
+            if key == "gurobi" || key == "highs" then if res >= 3600 then "nan" else res.toString
             else res.toString
           .mkString(s"$q\t", "\t", "")
       .mkString(("x" +: keys).mkString("", "\t", "\n"), "\n", "\n")

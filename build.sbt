@@ -11,7 +11,8 @@ lazy val root = (project in file("."))
       "com.lihaoyi" %% "upickle" % "4.4.3",
       "com.lihaoyi" %% "scalatags" % "0.13.1",
       "org.jgrapht" % "jgrapht-io" % "1.5.3",
-      "org.apache.commons" % "commons-math3" % "3.6.1"
+      "org.apache.commons" % "commons-math3" % "3.6.1",
+      "com.google.ortools" % "ortools-java" % "9.15.6755"
     ),
     scalacOptions ++= Seq("-deprecation", "-explain-cyclic", "-feature", "-Wunused:all")
   )
