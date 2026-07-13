@@ -3,8 +3,7 @@ package chunkychains
 import core.{ClusterGraph, SimpleGraph}
 import layout.*
 import draw.{PearlChainDrawing, PearlChainStyles, SvgUtils}
-import chunkychains.optimize.BucketIntegrity
-import chunkychains.optimize.ORTools
+import chunkychains.optimize.{BucketIntegrity, Bucketwidth, ORTools}
 
 private val seed = 0x99c0ffee
 
@@ -53,10 +52,26 @@ end orderedBucketIntegrity
   os.write.over(out, dot)
 end milpBucketIntegrity
 
+@main def cpsatBucketIntegrity(path: os.Path, c: Int, out: os.Path) =
+  val in = GraphIO.readGv(path)
+  val cg = BucketIntegrity.cpsat(in.simpleGraph, c) // getOrElse
+  // sys.error(s"Could not solve CPSAT for ${path.baseName}")
+  // in.graphAttributes += "bucketCap" -> c.toString
+  // val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+  // os.write.over(out, dot)
+end cpsatBucketIntegrity
+
 @main def branchingBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
   val (c = c, clustering = clustering) = PerfectChain.binSearchMinC(in.simpleGraph)
   val cg = ClusterGraph.fromBuckets(in.simpleGraph, clustering.wrap)
+  in.graphAttributes += "bucketCap" -> c.toString
+  val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+  os.write.over(out, dot)
+
+@main def milpBucketWidth(path: os.Path, out: os.Path) =
+  val in = GraphIO.readGv(path)
+  val (c = c, cg = cg) = Bucketwidth.milp(in.simpleGraph).get
   in.graphAttributes += "bucketCap" -> c.toString
   val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
   os.write.over(out, dot)

@@ -2,6 +2,7 @@ package chunkychains
 package optimize
 
 import core.SimpleGraph, SimpleGraph.{Vertex, Edge}
+import com.google.ortools.sat
 
 object BucketIntegrity:
   private def x(i: Int, v: Vertex) = variable.int(s"x${i}_${v.id}") between 0 and 1
@@ -25,4 +26,36 @@ object BucketIntegrity:
     for sol <- ORTools.solveMilp(obj, b1 ++ b2 ++ yu ++ yv, maximize = true, use = solver)
     yield GurobiSolution.xVars2cg(g, sol.solution.toSeq).cg
   end milp
+
+  def cpsat(g: SimpleGraph, capacity: Int) =
+    import sat.LinearExpr.{term, sum}
+    com.google.ortools.Loader.loadNativeLibraries()
+
+    val maxIdx = (3 * g.numberOfVertices) / 2
+    val maxK = (3 * g.numberOfVertices) / (2 * capacity)
+    val model = new sat.CpModel()
+    val c = sat.ConstantExpression(capacity)
+
+    val ints = collection.mutable.Map.empty[String, sat.IntVar]
+    val bools = collection.mutable.Map.empty[String, sat.BoolVar]
+
+    for v <- g.vertices do
+      ints += s"w_${v.id}" -> model.newIntVar(0, maxIdx, s"w_${v.id}")
+      ints += s"x_${v.id}" -> model.newIntVar(0, maxK, s"x_${v.id}")
+    for e <- g.edges do bools += s"z_${e.from}_${e.to}" -> model.newBoolVar(s"z_${e.from}_${e.to}")
+
+    model.addAllDifferent(g.vertices.map[sat.LinearArgument](v => ints(s"w_${v.id}")).toArray)
+    for v <- g.vertices do model.addDivisionEquality(ints(s"x_${v.id}"), ints(s"w_${v.id}"), c)
+    for e <- g.edges do
+      val from = ints(s"x_${e.from}")
+      val to = ints(s"x_${e.to}")
+      val z = bools(s"z_${e.from}_${e.to}")
+      model.addLessOrEqual(sum(Array(term(from, 1), term(to, -1))), 1).onlyEnforceIf(z)
+      model.addLessOrEqual(sum(Array(term(to, 1), term(from, -1))), 1).onlyEnforceIf(z)
+
+    model.maximize(sum(g.edges.map(e => bools(s"z_${e.from}_${e.to}")).toArray))
+    val solver = ORTools.solveCpSat(model)
+    println(s"[INFO] CPSAT solution: ${solver.map(_.objectiveValue())} edges preserved")
+  end cpsat
+
 end BucketIntegrity

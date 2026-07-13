@@ -1,8 +1,7 @@
 package chunkychains
 package layout
 
-import core.SimpleGraph, SimpleGraph.{Edge, GraphBuffer}
-import core.ConnectedComponent
+import core.{SimpleGraph, Subgraph}, SimpleGraph.{Edge, GraphBuffer}
 import Adaptive.pickAtRandom
 
 import collection.mutable, annotation.tailrec
@@ -51,7 +50,7 @@ class Adaptive private[Adaptive] (
       // buf -= randomCritEdge()
       // buf -= pickGoodEdge()
       buf -= critEdgeDeg()
-      ConnectedComponent.splitIntoComponents(buf.mkGraph) match
+      Subgraph.splitIntoComponents(buf.mkGraph) match
         case Seq()    => sys.error("a graph must have at least one component")
         case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
         case more     =>
@@ -68,7 +67,7 @@ class Adaptive private[Adaptive] (
   end ccOrder
 
   def safeStart(): IndexedSeq[Int] =
-    ConnectedComponent.splitIntoComponents(graph) match
+    Subgraph.splitIntoComponents(graph) match
       case Seq()    => sys.error("a graph must have at least one component")
       case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
       case more     =>

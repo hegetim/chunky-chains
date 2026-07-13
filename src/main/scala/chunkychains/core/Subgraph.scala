@@ -3,8 +3,9 @@ package chunkychains.core
 import SimpleGraph.{breadthFirstSearch, Edge, GraphBuffer}
 
 import collection.mutable
+import scala.collection.BitSet
 
-class ConnectedComponent private[ConnectedComponent] (
+class Subgraph private[Subgraph] (
     graph: SimpleGraph,
     lut: Array[Int]
 ):
@@ -16,15 +17,35 @@ class ConnectedComponent private[ConnectedComponent] (
   def restore = graph.edges.map(e => Edge(lut(e.from), lut(e.to)))
 
   def formerly(v: Int) = lut(v)
-end ConnectedComponent
+end Subgraph
 
-object ConnectedComponent:
+object Subgraph:
+  def fromVertices(g: SimpleGraph, vertices: BitSet) =
+    val buf = GraphBuffer.empty
+    val rev = Array.fill(g.numberOfVertices)(-1)
+    var serial = 0
+    for from <- vertices do
+      if rev(from) == -1 then
+        rev(from) = serial
+        serial += 1
+      buf.addVertex(rev(from))
+      for to <- g(from).neighbors if from < to do
+        if rev(to) == -1 then
+          rev(to) = serial
+          serial += 1
+        buf += Edge(rev(from), rev(to))
+    end for
+    assert(serial == vertices.size)
+    val lut = Array.fill(vertices.size)(-1)
+    for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
+    Subgraph(buf.mkGraph, lut)
+  end fromVertices
+
   def splitIntoComponents(g: SimpleGraph) =
     val first = breadthFirstSearch(g, 0)
-    if first.size == g.numberOfVertices then
-      Seq(ConnectedComponent(g, (0 until g.numberOfVertices).toArray))
+    if first.size == g.numberOfVertices then Seq(Subgraph(g, (0 until g.numberOfVertices).toArray))
     else
-      val res = mutable.ArrayBuffer.empty[ConnectedComponent]
+      val res = mutable.ArrayBuffer.empty[Subgraph]
       var vtx = 0
       val visited = mutable.BitSet.empty
       while
@@ -58,9 +79,9 @@ object ConnectedComponent:
     for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
     val next = rev.zipWithIndex.indexWhere((i, v) => i == -1 && !vis(v))
     (
-      comp = ConnectedComponent(buf.mkGraph, lut),
+      comp = Subgraph(buf.mkGraph, lut),
       next = next,
       visited = vis ++= vertices
     )
   end stripComponent
-end ConnectedComponent
+end Subgraph
