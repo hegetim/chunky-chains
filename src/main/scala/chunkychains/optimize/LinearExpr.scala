@@ -19,8 +19,12 @@ enum LinearExpr:
   @targetName("negated") def unary_- : LinearExpr = Negated(this)
 
   @targetName("lessThanOrEqual") def <=(upper: LinearExpr) = Constraint.LessThanOrEqual(this, upper)
+  @targetName("lessThanOrEqual") def <=(upper: Double) =
+    Constraint.LessThanOrEqual(this, LinearExpr(upper))
   @targetName("greaterThanOrEqual") def >=(lower: LinearExpr) = lower <= this
+  @targetName("greaterThanOrEqual") def >=(lower: Double) = lower <= this
   @targetName("equal") def ===(that: LinearExpr) = Constraint.Equal(this, that)
+  @targetName("equal") def ===(that: Double) = Constraint.Equal(this, LinearExpr(that))
 end LinearExpr
 
 object LinearExpr:
@@ -33,6 +37,12 @@ object LinearExpr:
     @targetName("minus") def -(expr: LinearExpr): LinearExpr = Sum(LinearExpr(lambda), -expr)
     @targetName("times") def *(expr: LinearExpr): LinearExpr = Scaled(lambda, expr)
     @targetName("div") def /(expr: LinearExpr): LinearExpr = Scaled(1.0 / lambda, expr)
+    @targetName("lessThanOrEqual") def <=(upper: LinearExpr) =
+      Constraint.LessThanOrEqual(LinearExpr(lambda), upper)
+    @targetName("greaterThanOrEqual") def >=(lower: LinearExpr) = lower <= lambda
+    @targetName("equal") def ===(that: LinearExpr) = Constraint.Equal(LinearExpr(lambda), that)
+
+  extension (exprs: Seq[LinearExpr]) def sumAll = exprs.fold(LinearExpr(0.0))(_ + _)
 
   def normalized(expr: LinearExpr): (Double, Map[String, Double]) =
     def go(scale: Double, next: LinearExpr): (Double, Map[String, Double]) = next match

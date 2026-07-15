@@ -28,13 +28,11 @@ object BicliqueCover:
       constraints += x(i, u, v) <= y2(i, v)
     for i <- 0 until k; u <- g.vertices do constraints += y1(i, u) + y2(i, u) <= z(i)
     for (u, v) <- g.edges.map(e => (g(e.from), g(e.to))) do
-      constraints += (0 until k)
-        .map(i => x(i, u, v) + x(i, v, u))
-        .fold(LinearExpr(0.0))(_ + _) >= LinearExpr(1.0)
+      constraints += (0 until k).map(i => x(i, u, v) + x(i, v, u)).sumAll >= 1
     for u <- g.vertices; v <- g.vertices if u.id != v.id && !a(u, v); i <- 0 until k do
       constraints += y1(i, u) + y2(i, v) <= z(i)
       constraints += y1(i, v) + y2(i, u) <= z(i)
-    val objective = (0 until k).map(z).fold(LinearExpr(0.0))(_ + _)
+    val objective = (0 until k).map(z).sumAll
     for solution <- ORTools.solveMilp(objective, constraints.toSeq, maximize = false, use = solver)
     yield mkCover(g, k, solution)
   end milp
