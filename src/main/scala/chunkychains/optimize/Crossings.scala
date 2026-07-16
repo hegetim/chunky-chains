@@ -70,4 +70,16 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], capacity: Int):
 
     ORTools.solveMilp(crossingVars.toSeq.sumAll, constraints.toSeq, use = solver)
   end solveMilp
+
+  private def mkEmbedding(sol: ORTools.MilpSolution) =
+    val buckets = collection.mutable.ArrayBuffer.empty[(IndexedSeq[Int], IndexedSeq[Int])]
+    for cid <- 0 until g.numberOfClusters do
+      val sorted = g.verticesInCluster(cid).sortWith((u, v) => sol(s"xv${u}_v${v}") == 1)
+      /* todo
+       * reverse every other cid
+       * if bottom gate populated then get first id and split sorted
+       * else split balanced
+       * more ???
+       */
+
 end Crossings
