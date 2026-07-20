@@ -3,7 +3,7 @@ package chunkychains
 import core.{ClusterGraph, SimpleGraph}
 import layout.*
 import draw.{PearlChainDrawing, PearlChainStyles, SvgUtils}
-import chunkychains.optimize.{BucketIntegrity, Bucketwidth, ORTools}
+import chunkychains.optimize.{BucketIntegrity, Bucketwidth, Crossings, ORTools}
 
 private val seed = 0x99c0ffee
 
@@ -24,7 +24,7 @@ object Algos:
     ClusterGraph.fromBuckets(simpleGraph, buckets.wrap)
   end arrangeHeur
 
-  def embed(in: GraphIO.ProtoGraph) =
+  def embed(in: GraphIO.ProtoGraph, useCccm: Boolean) =
     in.simpleGraph.assertUndirected
     val c = in.graphAttributes.bucketCapacity
     val (buckets = buckets) = OrderedCC.refineClustering(in.clusterGraph, c, seed)
@@ -32,7 +32,11 @@ object Algos:
       ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
     // val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges(in.clusterGraph)
     val cgi = ImproveClusters(cg).run()
-    ConGreedy(cgi).mkPCEmbedding.copy(longEdges = long)
+    (if useCccm then
+       Crossings(cgi, ConfluentLayout.pseudoTracks(cgi), limitSide = Some((c + 1) / 2)).solveMilp()
+     else ConGreedy(cgi).mkPCEmbedding)
+      .copy(longEdges = long)
+  end embed
 end Algos
 
 @main def orderedBucketIntegrity(mode: String, path: os.Path, c: Int, out: os.Path) =
@@ -78,15 +82,15 @@ end cpsatBucketIntegrity
 
 @main def drawPearlChainFromFile(file: os.Path, out: os.Path, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)
-  val emb = Algos.embed(in)
+  val emb = Algos.embed(in, useCccm = false)
   val styles = PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
   val svg =
     PearlChainDrawing.withDefaults(_.copy(useSafeGeo = safeGeo), styles)(emb, in.vertexLabels).mkSvg
   os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
 
-@main def drawWithDefaultStyle(file: os.Path, out: os.Path, safeGeo: Boolean) =
+@main def drawWithDefaultStyle(file: os.Path, out: os.Path, exactCccm: Boolean, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)
-  val emb = Algos.embed(in)
+  val emb = Algos.embed(in, useCccm = exactCccm)
   val svg = PearlChainDrawing
     .withDefaults(_.copy(useSafeGeo = safeGeo), PearlChainStyles.defaultLight)(emb, in.vertexLabels)
     .mkSvg

@@ -20,6 +20,11 @@ object ConfluentLayout:
       else Track(bc.b.map(trans.formerly), cid, bc.a.map(trans.formerly))
 
   def pseudoTracks(cg: ClusterGraph) = for cid <- 0 until cg.numberOfClusters - 1
-  yield for e <- cg.edgesToNextCluster(cid) yield Track(BitSet(e.from), cid, BitSet(e.to))
+  yield for e <- cg.edgesToNextCluster(cid)
+  yield Track(
+    BitSet(if cg.cluster(e.from) == cid then e.from else e.to),
+    cid,
+    BitSet(if cg.cluster(e.to) == cid + 1 then e.to else e.from)
+  )
 
 end ConfluentLayout

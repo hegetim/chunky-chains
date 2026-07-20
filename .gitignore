@@ -24,3 +24,5 @@ project/metals.sbt
 target/
 
 .~lock*
+
+debug.lp

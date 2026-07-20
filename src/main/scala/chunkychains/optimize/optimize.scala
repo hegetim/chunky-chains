@@ -5,7 +5,6 @@ object variable:
     type Out = LinearExpr
     private[variable] val _id: String = id
     infix def between(lower: Double) = new BetweenWord[LinearExpr, Double]:
-      type Out = LinearExpr
       infix def and(upper: Double) = LinearExpr(id, isInt = false, lower, upper)
     infix def atMost(upper: Double) = LinearExpr(id, isInt = false, Double.NegativeInfinity, upper)
     infix def atLeast(lower: Double) = LinearExpr(id, isInt = false, lower, Double.PositiveInfinity)
@@ -14,7 +13,6 @@ object variable:
     type Out = LinearExpr
     private[variable] val _id: String = id
     infix def between(lower: Int) = new BetweenWord[LinearExpr, Int]:
-      type Out = LinearExpr
       infix def and(upper: Int) = LinearExpr(id, isInt = true, lower.toDouble, upper.toDouble)
     infix def atMost(upper: Int) =
       LinearExpr(id, isInt = true, Double.NegativeInfinity, upper.toDouble)
