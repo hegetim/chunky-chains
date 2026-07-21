@@ -3,6 +3,7 @@ package draw
 
 import chunkychains.core.{ClusterGraph, SimpleGraph}, SimpleGraph.Edge
 import PearlChainEmbedding.*
+import chunkychains.layout.ConfluentLayout.Track
 
 /* clusters are ccw-ordered */
 /*     3 2
@@ -81,7 +82,7 @@ case class PearlChainEmbedding(
   end edgesAtVertexOrdered
 
   def group(clusterId: Int, side: LR) = clusterId -> side match
-    case (0, _) => if side == LR.Right then top else IndexedSeq.empty
+    case (0, _)                              => if side == LR.Right then top else IndexedSeq.empty
     case (i, _) if i == numberOfClusters - 1 =>
       if side == LR.Left then bottom else IndexedSeq.empty
     case (i, LR.Left)  => intermediate(i - 1).left
@@ -94,6 +95,15 @@ case class PearlChainEmbedding(
   def sizeOfBottomGroup(clusterId: Int) =
     if clusterId == numberOfClusters - 1 then 0
     else edgesToNextCluster(clusterId).length
+
+  def pseudoTracksSorted =
+    for cid <- 0 until numberOfClusters - 1
+    yield for e <- edgesToNextOrdered(cid)
+    yield Track(
+      collection.BitSet(if base.cluster(e.from) == cid then e.from else e.to),
+      cid,
+      collection.BitSet(if base.cluster(e.to) == cid + 1 then e.to else e.from)
+    ) // todo have another look!
 end PearlChainEmbedding
 
 object PearlChainEmbedding:

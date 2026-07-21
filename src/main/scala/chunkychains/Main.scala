@@ -33,7 +33,9 @@ object Algos:
     // val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges(in.clusterGraph)
     val cgi = ImproveClusters(cg).run()
     (if useCccm then
-       Crossings(cgi, ConfluentLayout.pseudoTracks(cgi), limitSide = Some((c + 1) / 2)).solveMilp()
+       Crossings(cgi, ConfluentLayout.pseudoTracks(cgi), balance = true)
+         .solveMilp()
+         .emb
      else ConGreedy(cgi).mkPCEmbedding)
       .copy(longEdges = long)
   end embed

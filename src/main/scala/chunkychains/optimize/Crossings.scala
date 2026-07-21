@@ -5,7 +5,7 @@ import core.ClusterGraph
 import layout.ConfluentLayout.Track
 import chunkychains.draw.PearlChainEmbedding
 
-class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], limitSide: Option[Int] = None):
+class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolean = false):
   private val gateWidth = tracks.map(_.size).max
   private enum TorV:
     case Track(cid: Int, idx: Int)
@@ -60,9 +60,10 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], limitSide: Opti
         w <- bvs if v != w
       do constraints += x(v, u) === x(w, u)
 
-      for limit <- limitSide if cid != 0 && cid != tracks.length do
-        constraints += mvs.map(x(TorV.Track(cid, 0), _)).fold(LinearExpr(0))(_ + _) <= limit
-        constraints += mvs.map(x(TorV.Track(cid, 0), _)).fold(LinearExpr(0))(_ + _) >= limit - 1
+      if balance && cid != 0 && cid != tracks.length then
+        val (lb, ub) = mvs.length / 2 -> (mvs.length + 1) / 2
+        constraints += mvs.map(x(TorV.Track(cid, 0), _)).fold(LinearExpr(0))(_ + _) <= ub
+        constraints += mvs.map(x(TorV.Track(cid, 0), _)).fold(LinearExpr(0))(_ + _) >= lb
 
       val es = (for (t, i) <- topGate.zipWithIndex; v <- t.toVertices.iterator
       yield TorV.Track(t.fromCluster, i) -> TorV.Vertex(v))
@@ -104,6 +105,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], limitSide: Opti
 
   private def mkEmbedding(sol: ORTools.MilpSolution) =
     val buckets = collection.mutable.ArrayBuffer.empty[(IndexedSeq[Int], IndexedSeq[Int])]
+    val tracksSorted = collection.mutable.ArrayBuffer.empty[IndexedSeq[Track]]
 
     for cid <- 0 until g.numberOfClusters do
       val sorted = g.verticesInCluster(cid).sortWith((u, v) => sol(s"xv${u}_v${v}") == 1)
@@ -116,11 +118,21 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], limitSide: Opti
       if cid % 2 == 0 then buckets += sorted.splitAt(btmIdx)
       else buckets += sorted.reverse.splitAt(sorted.length - btmIdx)
       println(s"[DEBG] ${buckets.lastOption}")
+
+      if cid < tracks.length then
+        tracksSorted += tracks(cid).toIndexedSeq.zipWithIndex
+          .sortWith:
+            case ((s, i), (t, j)) =>
+              sol(s"xt${s.fromCluster * gateWidth + i}_t${t.fromCluster * gateWidth + j}") == 1
+          .map(_._1)
     end for
 
     buckets.toIndexedSeq match
       case (topL, topR) +: inter :+ (botL, botR) =>
-        PearlChainEmbedding(g, topL ++ topR, botL ++ botR, inter, Seq.empty)
+        (
+          emb = PearlChainEmbedding(g, topL ++ topR, botL ++ botR, inter, Seq.empty),
+          tracks = tracksSorted.toIndexedSeq
+        )
   end mkEmbedding
 
 end Crossings
