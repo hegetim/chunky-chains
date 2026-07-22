@@ -119,11 +119,11 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
       println(s"[DEBG] ${buckets.lastOption}")
 
       if cid < tracks.length then
-        tracksSorted += tracks(cid).toIndexedSeq.zipWithIndex
+        val tmp = tracks(cid).toIndexedSeq.zipWithIndex
           .sortWith:
             case ((s, i), (t, j)) =>
               sol(s"xt${s.fromCluster * gateWidth + i}_t${t.fromCluster * gateWidth + j}") == 1
-          .map(_._1)
+        tracksSorted += (if cid % 2 == 0 then tmp else tmp.reverse).map(_._1)
     end for
 
     buckets.toIndexedSeq match

@@ -3,7 +3,7 @@ package draw
 
 import Drawing.{LabelType => LT, *}
 import core.SimpleGraph, SimpleGraph.{GraphBuffer, Edge, Vertex}
-import Vec2D.fromPolar, Geometry.intersectCircles
+import Vec2D.fromPolar, Geometry.{intersectCircles, intersectCircleLine}
 import SvgUtils.FontSettings
 
 import scalatags.Text as tags, scalatags.Text.implicits.*, scalatags.Text.svgTags.*,
@@ -11,7 +11,6 @@ import scalatags.Text as tags, scalatags.Text.implicits.*, scalatags.Text.svgTag
 
 import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
-import chunkychains.draw.Geometry.intersectCircleLine
 
 class Drawing(config: Drawing.Config, css: Styled.Styles)(
     inputEmbedding: ChainEmbedding,
@@ -29,18 +28,17 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
     buf ++= emb.longEdges
     buf.mkGraph
 
-  val radius =
+  private val gatesRadiusBound = emb.tracks.map(_.length + 1).max * edgeGap / (2 * sin(alpha / 2))
+  private val groupsRadiusBound =
     def groupSize(cid: Int, side: LR) =
-      emb.group(cid, side).map(emb(_).degree + 1).sum
-    val s = 2 * sin(alpha / 2)
-    var rmax = (emb.top.size * edgeGap) / (2 * pi - alpha)
-      `max` ((emb.sizeOfBottomGroup(clusterId = 0) + 1) * edgeGap) / s
-    for cid <- 1 until numberOfClusters - 1 do
-      rmax = rmax max ((emb.sizeOfBottomGroup(cid) + 1) * edgeGap) / s
-        `max` (groupSize(cid, LR.Left) * edgeGap) / (pi - alpha)
-        `max` (groupSize(cid, LR.Right) * edgeGap) / (pi - alpha)
-    rmax max (emb.bottom.size * edgeGap) / (2 * pi - alpha)
-  end radius
+      val span = if cid == 0 || cid == numberOfClusters - 1 then 2 * pi - alpha else pi - alpha
+      if useConfluentEdges then (emb.group(cid, side).length + 1) / span
+      else emb.group(cid, side).map(emb(_).degree + 1).sum / span
+    (for cid <- 0 until numberOfClusters; side <- Seq(LR.Left, LR.Right)
+    yield groupSize(cid, side)).max
+
+  val radius = gatesRadiusBound max groupsRadiusBound
+
   private val r2 = radius * radius
   private val gateHeight = radius * cos(alpha / 2)
   private val gateWidth = 2 * sqrt(r2 - gateHeight * gateHeight)
@@ -162,6 +160,26 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
     )
   end interClusterEdge
 
+  def halfEdge(center: Vec2D, fromPhi: Double, toPhi: Double, outgoing: Boolean) =
+    val pathDef = if outgoing then
+      val from = fromPolar(radius, fromPhi).flipY
+      if useSafeGeo then s"M ${from + center} ${safeArc(fromPhi, toPhi, true)} v ${clusterGap / 2}"
+      else
+        val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, toPhi).y.abs
+        s"M ${from + center} ${pseudoArc(fromPhi, toPhi, true)} v ${dy / 2}}"
+    else
+      val from = fromPolar(radius, fromPhi).flipY.copy(y = -radius - clusterGap / 2)
+      if useSafeGeo then s"M ${from + center} v ${clusterGap / 2} ${safeArc(fromPhi, toPhi, false)}"
+      else
+        val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, fromPhi).y.abs
+        s"M ${from + center} v ${dy / 2} ${pseudoArc(fromPhi, toPhi, false)}"
+    SvgFrag(
+      path(css.shortEdgeClasses(Edge(-1, -1)), d := pathDef), // fixme unapplicable for confluent
+      bbCenter = center,
+      bbSpan = Vec2D(radius, radius)
+    )
+  end halfEdge
+
   private def clampLabelX(y: Double, isTerminal: Boolean) =
     val x = sqrt(r2 - y * y)
     val xmin = if isTerminal then 0 else gateWidth / 2
@@ -247,7 +265,90 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
     (lbls, ldrs)
   end labelGroup
 
-  def mkFragments =
+  private def mkFragmentsConfluent =
+    val nodes = Array.fill[(center: Vec2D, phi: Double)](emb.numberOfVertices)(Vec2D(0, 0) -> -1)
+    val nodeFrags = mutable.ArrayBuffer.empty[SvgFrag]
+    val edgeFrags = mutable.ArrayBuffer.empty[SvgFrag]
+    val labelFrags = mutable.ArrayBuffer.empty[SvgFrag]
+    val leaderFrags = mutable.ArrayBuffer.empty[SvgFrag]
+
+    def mkNodes(center: Vec2D, cid: Int, side: LR, isTerminal: Boolean) =
+      val span = if isTerminal then 2 * pi - alpha else pi - alpha
+      val stride = span / emb.group(cid, side).size
+
+      val phi = side match
+        case LR.Left  => (pi + alpha) / 2
+        case LR.Right => 2 * pi - (pi - alpha) / 2
+
+      for (v, i) <- emb.group(cid, side).zipWithIndex do
+        nodes(v) = center -> (phi + (i + 0.5) * stride) % (2 * pi)
+        nodeFrags += nodeArc(v, phi + i * stride, phi + (i + 1) * stride, center)
+    end mkNodes
+
+    def mkLabels(center: Vec2D, cid: Int, side: LR, isTerminal: Boolean) =
+      val labels = mutable.ArrayBuffer.empty[LabelTarget]
+      for u <- emb.group(cid, side) do
+        labels += LabelTarget(nodes(u).phi, vertexLabels(u), LT.Vertex(u))
+        if cid == 0 then println(s"[DEBG] label for vertex $u at φ=${nodes(u).phi}")
+        for v <- longEdgeGraph(u).neighbors do
+          labels += LabelTarget(nodes(u).phi, vertexLabels(v), LT.LongEdge(Edge(u, v)))
+      if isTerminal then
+        val (lb, ld) = labelGroup(labels.toSeq.filter(_.side != side), center, cid)
+        labelFrags ++= lb
+        leaderFrags ++= ld
+      val (lb, ld) = labelGroup(labels.toSeq.filter(_.side == side), center, cid)
+      labelFrags ++= lb
+      leaderFrags ++= ld
+    end mkLabels
+
+    def mkEdges(center: Vec2D, cid: Int) =
+      for e @ Edge(u, v) <- emb.edgesInCluster(cid) do
+        assert(nodes(u).phi >= 0 && nodes(v).phi >= 0)
+        edgeFrags += intraClusterEdge(e, nodes(u).phi, nodes(v).phi, center)
+
+      for
+        ts = if cid > 0 then emb.tracks(cid - 1) else Nil
+        k = ts.size + 1
+        (t, i) <- ts.zipWithIndex
+      do
+        val fromPhi = 0.5 * pi - atan((i + 1 - k / 2.0) * (gateWidth / k) / gateHeight)
+        for v <- t.toVertices do
+          edgeFrags += halfEdge(center, fromPhi, nodes(v).phi, outgoing = false)
+
+      for
+        ts = if cid < numberOfClusters - 1 then emb.tracks(cid) else Nil
+        k = ts.size + 1
+        (t, i) <- ts.zipWithIndex
+      do
+        val toPhi = 1.5 * pi + atan((i + 1 - k / 2.0) * (gateWidth / k) / gateHeight)
+        for u <- t.fromVertices do
+          edgeFrags += halfEdge(center, nodes(u).phi, toPhi, outgoing = true)
+    end mkEdges
+
+    // first bucket:
+    mkNodes(Vec2D(0, radius), cid = 0, side = LR.Right, isTerminal = true)
+    mkLabels(Vec2D(0, radius), cid = 0, side = LR.Right, isTerminal = true)
+    mkEdges(Vec2D(0, radius), cid = 0)
+
+    for cid <- 1 to numberOfClusters - 2 do // inner buckets
+      val center = Vec2D(0, (2 * radius + clusterGap) * cid + radius)
+      mkNodes(center, cid, side = LR.Right, isTerminal = false)
+      mkNodes(center, cid, side = LR.Left, isTerminal = false)
+      mkLabels(center, cid, side = LR.Right, isTerminal = false)
+      mkLabels(center, cid, side = LR.Left, isTerminal = false)
+      mkEdges(center, cid)
+    end for
+
+    // last bucket
+    val center = Vec2D(0, (2 * radius + clusterGap) * (numberOfClusters - 1) + radius)
+    mkNodes(center, cid = numberOfClusters - 1, side = LR.Left, isTerminal = true)
+    mkLabels(center, cid = numberOfClusters - 1, side = LR.Left, isTerminal = true)
+    mkEdges(center, cid = numberOfClusters - 1)
+
+    leaderFrags.toSeq ++ edgeFrags ++ nodeFrags ++ labelFrags
+  end mkFragmentsConfluent
+
+  private def mkFragmentsClassic =
     import PartialEdgeType.*
 
     val nodeArcs = mutable.ArrayBuffer.empty[SvgFrag]
@@ -260,7 +361,7 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
       val labels = mutable.ArrayBuffer.empty[LabelTarget]
       val center = Vec2D(0, (2 * radius + clusterGap) * cid + radius)
       val group = emb.group(cid, side)
-      val groupSize = group.map(emb(_).neighbors.size).sum + group.size
+      val groupSize = group.map(emb(_).degree).sum + group.size
       val groupSpan = if isTerminal then 2 * pi - alpha else pi - alpha
       val edgeSpan = groupSpan / groupSize
 
@@ -293,13 +394,11 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
       end for
 
       if isTerminal then
-        val (lb, ld) =
-          labelGroup(labels.toSeq.filter(_.side != side), center, cid)
+        val (lb, ld) = labelGroup(labels.toSeq.filter(_.side != side), center, cid)
         labelFrags ++= lb
         leaderFrags ++= ld
 
-      val (lb, ld) =
-        labelGroup(labels.toSeq.filter(_.side == side), center, cid)
+      val (lb, ld) = labelGroup(labels.toSeq.filter(_.side == side), center, cid)
       labelFrags ++= lb
       leaderFrags ++= ld
     end handleGroup
@@ -326,9 +425,13 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
     handleGroup(cid = numberOfClusters - 1, side = LR.Left, isTerminal = true)
 
     leaderFrags.toSeq ++ edgeArcs ++ nodeArcs ++ labelFrags
-  end mkFragments
+  end mkFragmentsClassic
 
-  def mkSvg = SvgUtils.mkSvg(mkFragments, Vec2D(10, 10), css)
+  def mkSvg = SvgUtils.mkSvg(
+    if useConfluentEdges then mkFragmentsConfluent else mkFragmentsClassic,
+    Vec2D(10, 10),
+    css
+  )
 end Drawing
 
 object Drawing:
@@ -360,6 +463,7 @@ object Drawing:
       nodeGap: Double,
       clusterGap: Double,
       useSafeGeo: Boolean,
+      useConfluentEdges: Boolean,
       labelDisplacement: Double,
       showLeaders: Boolean,
       labelFont: FontSettings
@@ -372,6 +476,7 @@ object Drawing:
       nodeGap = 4,
       clusterGap = 20,
       useSafeGeo = true,
+      useConfluentEdges = false,
       labelDisplacement = 4,
       showLeaders = true,
       labelFont = FontSettings.defaults

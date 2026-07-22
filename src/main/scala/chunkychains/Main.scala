@@ -24,7 +24,7 @@ object Algos:
     ClusterGraph.fromBuckets(simpleGraph, buckets.wrap)
   end arrangeHeur
 
-  def embed(in: GraphIO.ProtoGraph, useCccm: Boolean) =
+  def embed(in: GraphIO.ProtoGraph, confluent: Boolean, useCccm: Boolean) =
     in.simpleGraph.assertUndirected
     val c = in.graphAttributes.bucketCapacity
     val (buckets = buckets) = OrderedCC.refineClustering(in.clusterGraph, c, seed)
@@ -32,7 +32,9 @@ object Algos:
       ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
     // val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges(in.clusterGraph)
     val cgi = ImproveClusters(cg).run()
-    (if useCccm then Crossings(cgi, ConfluentLayout.pseudoTracks(cgi), balance = true).solveMilp()
+    val tracks =
+      if confluent then ConfluentLayout.mkTracks(cgi) else ConfluentLayout.pseudoTracks(cgi)
+    (if useCccm then Crossings(cgi, tracks, balance = true).solveMilp()
      else ConGreedy(cgi).mkEmbedding)
       .copy(longEdges = long)
   end embed
@@ -81,7 +83,7 @@ end cpsatBucketIntegrity
 
 @main def drawPearlChainFromFile(file: os.Path, out: os.Path, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)
-  val emb = Algos.embed(in, useCccm = false)
+  val emb = Algos.embed(in, confluent = false, useCccm = false)
   val styles = PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
   val svg =
     Drawing.withDefaults(_.copy(useSafeGeo = safeGeo), styles)(emb, in.vertexLabels).mkSvg
@@ -89,9 +91,21 @@ end cpsatBucketIntegrity
 
 @main def drawWithDefaultStyle(file: os.Path, out: os.Path, exactCccm: Boolean, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)
-  val emb = Algos.embed(in, useCccm = exactCccm)
+  val emb = Algos.embed(in, confluent = false, useCccm = exactCccm)
   val svg = Drawing
     .withDefaults(_.copy(useSafeGeo = safeGeo), PearlChainStyles.defaultLight)(emb, in.vertexLabels)
     .mkSvg
   os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
 end drawWithDefaultStyle
+
+@main def drawConfluent(file: os.Path, out: os.Path, exactCccm: Boolean, safeGeo: Boolean) =
+  val in = GraphIO.readGv(file)
+  val emb = Algos.embed(in, confluent = true, useCccm = exactCccm)
+  val svg = Drawing
+    .withDefaults(
+      _.copy(useSafeGeo = safeGeo, useConfluentEdges = true),
+      PearlChainStyles.defaultLight
+    )(emb, in.vertexLabels)
+    .mkSvg
+  os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
+end drawConfluent

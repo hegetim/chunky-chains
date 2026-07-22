@@ -5,12 +5,9 @@ import SimpleGraph.{breadthFirstSearch, Edge, GraphBuffer}
 import collection.mutable
 import scala.collection.BitSet
 
-class Subgraph private[Subgraph] (
-    graph: SimpleGraph,
-    lut: Array[Int]
-):
+class Subgraph private[Subgraph] (graph: SimpleGraph, lut: Array[Int], allowDisconnected: Boolean):
   graph.assertNoMultiEdges
-  graph.assertConnected
+  if !allowDisconnected then graph.assertConnected
 
   val asGraph = graph
 
@@ -20,7 +17,7 @@ class Subgraph private[Subgraph] (
 end Subgraph
 
 object Subgraph:
-  def fromVertices(g: SimpleGraph, vertices: BitSet) =
+  def induced(g: SimpleGraph, vertices: BitSet, allowDisconnected: Boolean = false) =
     val buf = GraphBuffer.empty
     val rev = Array.fill(g.numberOfVertices)(-1)
     var serial = 0
@@ -29,7 +26,7 @@ object Subgraph:
         rev(from) = serial
         serial += 1
       buf.addVertex(rev(from))
-      for to <- g(from).neighbors if from < to do
+      for to <- g(from).neighbors if from < to && vertices(to) do
         if rev(to) == -1 then
           rev(to) = serial
           serial += 1
@@ -38,12 +35,30 @@ object Subgraph:
     assert(serial == vertices.size)
     val lut = Array.fill(vertices.size)(-1)
     for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
-    Subgraph(buf.mkGraph, lut)
-  end fromVertices
+    Subgraph(buf.mkGraph, lut, allowDisconnected)
+  end induced
+
+  def fromEdges(g: SimpleGraph, edges: Seq[Edge], allowDisconnected: Boolean = false) =
+    val buf = GraphBuffer.empty
+    val rev = Array.fill(g.numberOfEdges)(-1)
+    var serial = 0
+    for Edge(u, v) <- edges do
+      if rev(u) == -1 then
+        rev(u) = serial
+        serial += 1
+      if rev(v) == -1 then
+        rev(v) = serial
+        serial += 1
+      buf.addEdge(rev(u), rev(v))
+    val lut = Array.fill(serial)(-1)
+    for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
+    Subgraph(buf.mkGraph, lut, allowDisconnected)
+  end fromEdges
 
   def splitIntoComponents(g: SimpleGraph) =
     val first = breadthFirstSearch(g, 0)
-    if first.size == g.numberOfVertices then Seq(Subgraph(g, (0 until g.numberOfVertices).toArray))
+    if first.size == g.numberOfVertices then
+      Seq(Subgraph(g, (0 until g.numberOfVertices).toArray, allowDisconnected = false))
     else
       val res = mutable.ArrayBuffer.empty[Subgraph]
       var vtx = 0
@@ -79,7 +94,7 @@ object Subgraph:
     for (i, j) <- rev.zipWithIndex if i >= 0 do lut(i) = j
     val next = rev.zipWithIndex.indexWhere((i, v) => i == -1 && !vis(v))
     (
-      comp = Subgraph(buf.mkGraph, lut),
+      comp = Subgraph(buf.mkGraph, lut, allowDisconnected = false),
       next = next,
       visited = vis ++= vertices
     )

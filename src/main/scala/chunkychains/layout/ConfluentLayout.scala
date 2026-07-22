@@ -7,15 +7,18 @@ import optimize.BicliqueCover
 
 object ConfluentLayout:
   def mkTracks(cg: ClusterGraph) = for cid <- 0 until cg.numberOfClusters - 1 yield
-    val (partA, partB) = collection.mutable.BitSet.empty -> collection.mutable.BitSet.empty
-    for u <- cg.verticesInCluster(cid) do
-      partA += u
-      for v <- cg(u).neighbors if cg.cluster(u) == cid + 1 do partB += v
-    val trans = Subgraph.fromVertices(cg.asSimple, partA ++ partB)
-    BicliqueCover(trans.asGraph).get.map: bc =>
-      if cg.cluster(trans.formerly(bc.a.head)) == cid then
-        ConcentrationPoint(bc.a.map(trans.formerly), cid, bc.b.map(trans.formerly))
-      else ConcentrationPoint(bc.b.map(trans.formerly), cid, bc.a.map(trans.formerly))
+    val edges = for
+      u <- cg.verticesInCluster(cid)
+      v <- cg(u).neighbors if cg.cluster(v) == cid + 1
+    yield Edge(u, v)
+    val trans = Subgraph.fromEdges(cg.asSimple, edges, allowDisconnected = true)
+    Subgraph
+      .splitIntoComponents(trans.asGraph)
+      .flatMap: part =>
+        BicliqueCover(part.asGraph).get.map: bc =>
+          val f = (i: Int) => trans.formerly(part.formerly(i))
+          if cg.cluster(f(bc.a.head)) == cid then ConcentrationPoint(bc.a.map(f), cid, bc.b.map(f))
+          else ConcentrationPoint(bc.b.map(f), cid, bc.a.map(f))
 
   def pseudoTracks(cg: ClusterGraph) = for cid <- 0 until cg.numberOfClusters - 1
   yield for

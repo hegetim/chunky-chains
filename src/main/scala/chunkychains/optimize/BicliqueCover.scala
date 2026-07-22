@@ -15,7 +15,7 @@ object BicliqueCover:
     g.edges.flatMap(e => Seq((g(e.from), g(e.to)), (g(e.to), g(e.from))))
 
   def apply(graph: core.SimpleGraph, solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`) =
-    val bip = SimpleGraph.bipartition(graph).fold(sys.error("Graph is not bipartite"))(identity)
+    val bip = SimpleGraph.bipartition(graph).getOrElse(sys.error(s"${graph.show} is not bipartite"))
     if bip.size == 1 then Some(Seq(Biclique(bip, BitSet(0 until graph.numberOfVertices*) diff bip)))
     else milp(graph, bip.size, solver)
   end apply
