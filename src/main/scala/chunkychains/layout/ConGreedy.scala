@@ -9,7 +9,7 @@ import collection.mutable, collection.BitSet
 class ConGreedy(g: ClusterGraph):
   var CROSSINGS_GLOBAL_DEBUG = 0
 
-  def mkPCEmbedding =
+  def mkEmbedding =
     CROSSINGS_GLOBAL_DEBUG = 0
     val (left = topLeft, right = topRight) =
       orderCluster(cid = 0, prev = IndexedSeq.empty)
@@ -24,8 +24,8 @@ class ConGreedy(g: ClusterGraph):
       orderCluster(cid = g.numberOfClusters - 1, prev)
     val (top, bottom) = (topRight ++ topLeft, bottomLeft ++ bottomRight)
     println(s"Crossings: $CROSSINGS_GLOBAL_DEBUG")
-    draw.PearlChainEmbedding(g, top, bottom, interBuf.toIndexedSeq, Seq.empty)
-  end mkPCEmbedding
+    draw.ChainEmbedding(g, top, bottom, interBuf.toIndexedSeq)
+  end mkEmbedding
 
   def orderCluster(cid: Int, prev: IndexedSeq[Int]) =
     val state = State(g, cid, prev)

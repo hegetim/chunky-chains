@@ -1,7 +1,7 @@
 package chunkychains
 package draw
 
-import PearlChainDrawing.{LabelType => LT, *}
+import Drawing.{LabelType => LT, *}
 import core.SimpleGraph, SimpleGraph.{GraphBuffer, Edge, Vertex}
 import Vec2D.fromPolar, Geometry.intersectCircles
 import SvgUtils.FontSettings
@@ -13,13 +13,16 @@ import Math.{sin, cos, tan, atan, sqrt, signum, PI => pi}
 import collection.mutable
 import chunkychains.draw.Geometry.intersectCircleLine
 
-class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
-    emb: PearlChainEmbedding,
+class Drawing(config: Drawing.Config, css: Styled.Styles)(
+    inputEmbedding: ChainEmbedding,
     vertexLabels: IndexedSeq[String]
 ):
   import config.{gateAngle => alpha, *}, emb.numberOfClusters
 
   private val eps = 1e-8
+
+  val emb =
+    if inputEmbedding.tracks.isEmpty then inputEmbedding.withPseudoTracks else inputEmbedding
 
   val longEdgeGraph =
     val buf = GraphBuffer.reserve(emb.numberOfVertices)
@@ -326,28 +329,28 @@ class PearlChainDrawing(config: PearlChainDrawing.Config, css: Styled.Styles)(
   end mkFragments
 
   def mkSvg = SvgUtils.mkSvg(mkFragments, Vec2D(10, 10), css)
-end PearlChainDrawing
+end Drawing
 
-object PearlChainDrawing:
-  private[PearlChainDrawing] case class PartialEdge(
+object Drawing:
+  private[Drawing] case class PartialEdge(
       top: Vec2D,
       tpe: PartialEdgeType
   )
 
-  private[PearlChainDrawing] enum PartialEdgeType:
+  private[Drawing] enum PartialEdgeType:
     case HasStart(fromPhi: Double)
     case HasMid(fromPhi: Double, midPhi: Double)
 
-  private[PearlChainDrawing] case class NodeArc(
+  private[Drawing] case class NodeArc(
       fromPhi: Double,
       toPhi: Double,
       center: Vec2D
   )
 
-  private[PearlChainDrawing] case class LabelTarget(phi: Double, text: String, tpe: LabelType):
+  private[Drawing] case class LabelTarget(phi: Double, text: String, tpe: LabelType):
     val side = if phi >= pi / 2 && phi <= 3 * pi / 2 then LR.Left else LR.Right
 
-  private[PearlChainDrawing] enum LabelType derives Ordering:
+  private[Drawing] enum LabelType derives Ordering:
     case Vertex(vtx: Int)
     case LongEdge(e: Edge)
 
@@ -363,7 +366,7 @@ object PearlChainDrawing:
   )
 
   object withDefaults:
-    private val cfg = PearlChainDrawing.Config(
+    private val cfg = Drawing.Config(
       gateAngle = Math.PI / 3,
       edgeGap = 10,
       nodeGap = 4,
@@ -374,14 +377,14 @@ object PearlChainDrawing:
       labelFont = FontSettings.defaults
     )
 
-    def apply(emb: PearlChainEmbedding, vertexLabels: IndexedSeq[String]): PearlChainDrawing =
-      PearlChainDrawing(cfg, PearlChainStyles.defaultDark(cfg))(emb, vertexLabels)
+    def apply(emb: ChainEmbedding, vertexLabels: IndexedSeq[String]): Drawing =
+      Drawing(cfg, PearlChainStyles.defaultDark(cfg))(emb, vertexLabels)
 
     def apply(f: Config => Config, g: Config => Styled.Styles)(
-        emb: PearlChainEmbedding,
+        emb: ChainEmbedding,
         vertexLabels: IndexedSeq[String]
-    ): PearlChainDrawing =
+    ): Drawing =
       val modified = f(cfg)
-      PearlChainDrawing(modified, g(modified))(emb, vertexLabels)
+      Drawing(modified, g(modified))(emb, vertexLabels)
   end withDefaults
-end PearlChainDrawing
+end Drawing

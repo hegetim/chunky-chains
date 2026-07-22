@@ -2,8 +2,7 @@ package chunkychains
 package draw
 
 import chunkychains.core.{ClusterGraph, SimpleGraph}, SimpleGraph.Edge
-import PearlChainEmbedding.*
-import chunkychains.layout.ConfluentLayout.Track
+import ChainEmbedding.*
 
 /* clusters are ccw-ordered */
 /*     3 2
@@ -19,12 +18,13 @@ import chunkychains.layout.ConfluentLayout.Track
  *     2 3
  */
 /* long edge are not part of `base` */
-case class PearlChainEmbedding(
+case class ChainEmbedding(
     base: ClusterGraph,
     top: IndexedSeq[Int],
     bottom: IndexedSeq[Int],
     intermediate: IndexedSeq[(left: IndexedSeq[Int], right: IndexedSeq[Int])],
-    longEdges: Seq[Edge]
+    tracks: IndexedSeq[Seq[Track]] = IndexedSeq.empty,
+    longEdges: Seq[Edge] = Seq.empty
 ):
   export base.{productElementNames => _, productIterator => _, *}
 
@@ -96,15 +96,35 @@ case class PearlChainEmbedding(
     if clusterId == numberOfClusters - 1 then 0
     else edgesToNextCluster(clusterId).length
 
-  def pseudoTracksSorted =
-    for cid <- 0 until numberOfClusters - 1
-    yield for e <- edgesToNextOrdered(cid)
-    yield Track(
-      collection.BitSet(if base.cluster(e.from) == cid then e.from else e.to),
-      cid,
-      collection.BitSet(if base.cluster(e.to) == cid + 1 then e.to else e.from)
-    ) // todo have another look!
-end PearlChainEmbedding
+  def withPseudoTracks = this.copy(tracks = ChainEmbedding.pseudoTracksSorted(this))
+end ChainEmbedding
 
-object PearlChainEmbedding:
+object ChainEmbedding:
   case class EmbeddedVertex(cluster: Int, side: LR, index: Int)
+
+  def pseudoTracksSorted(emb: ChainEmbedding) =
+    for cid <- 0 until emb.numberOfClusters - 1
+    yield for
+      e <- emb.edgesToNextOrdered(cid)
+      Edge(from, to) = if emb.base.cluster(e.from) == cid then e else e.flipped
+    yield PseudoTrack(from, cid, to)
+
+  trait Track:
+    def fromVertices: Set[Int]
+    def toVertices: Set[Int]
+    def fromCluster: Int
+
+  case class ConcentrationPoint(
+      fromVertices: Set[Int],
+      fromCluster: Int,
+      toVertices: Set[Int]
+  ) extends Track
+
+  object ConcentrationPoint:
+    def apply(fromV: collection.BitSet, cid: Int, toV: collection.BitSet) =
+      new ConcentrationPoint(Set.fromSpecific(fromV), cid, Set.fromSpecific(toV))
+
+  case class PseudoTrack(from: Int, fromCluster: Int, to: Int) extends Track:
+    override def fromVertices = Set(from)
+    override def toVertices = Set(to)
+end ChainEmbedding

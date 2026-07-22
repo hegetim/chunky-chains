@@ -2,8 +2,7 @@ package chunkychains
 package optimize
 
 import core.ClusterGraph
-import layout.ConfluentLayout.Track
-import chunkychains.draw.PearlChainEmbedding
+import draw.ChainEmbedding, ChainEmbedding.Track
 
 class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolean = false):
   private val gateWidth = tracks.map(_.size).max
@@ -129,10 +128,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
 
     buckets.toIndexedSeq match
       case (topL, topR) +: inter :+ (botL, botR) =>
-        (
-          emb = PearlChainEmbedding(g, topL ++ topR, botL ++ botR, inter, Seq.empty),
-          tracks = tracksSorted.toIndexedSeq
-        )
+        ChainEmbedding(g, topL ++ topR, botL ++ botR, inter, tracksSorted.toIndexedSeq)
   end mkEmbedding
 
 end Crossings

@@ -6,7 +6,7 @@ import Styled.*
 import chunkychains.core.SimpleGraph, SimpleGraph.{Edge, Attrs}
 
 object PearlChainStyles:
-  def defaultDark(config: PearlChainDrawing.Config) =
+  def defaultDark(config: Drawing.Config) =
     styles:
       forAllVertices:
         cls("node-arc")(
@@ -42,7 +42,7 @@ object PearlChainStyles:
         )
       forTheParentSvg(cls("parent")(css.backgroundColor := "#222226"))
 
-  def defaultLight(config: PearlChainDrawing.Config) =
+  def defaultLight(config: Drawing.Config) =
     styles:
       forAllVertices:
         cls("node-arc")(
@@ -78,7 +78,7 @@ object PearlChainStyles:
         )
       forTheParentSvg(cls("parent")(css.backgroundColor := "#ffffff"))
 
-  def highlightPath(path: Seq[Int], config: PearlChainDrawing.Config) =
+  def highlightPath(path: Seq[Int], config: Drawing.Config) =
     val pathEdges = path
       .sliding(2)
       .map:
@@ -144,7 +144,7 @@ object PearlChainStyles:
       .toMap
 
   def attrsLight(
-      config: PearlChainDrawing.Config,
+      config: Drawing.Config,
       vAttrs: IndexedSeq[Attrs],
       eAttrs: Map[Edge, Attrs]
   ) =

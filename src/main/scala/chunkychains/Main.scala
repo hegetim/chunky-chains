@@ -2,7 +2,7 @@ package chunkychains
 
 import core.{ClusterGraph, SimpleGraph}
 import layout.*
-import draw.{PearlChainDrawing, PearlChainStyles, SvgUtils}
+import draw.{Drawing, PearlChainStyles, SvgUtils}
 import chunkychains.optimize.{BucketIntegrity, Bucketwidth, Crossings, ORTools}
 
 private val seed = 0x99c0ffee
@@ -32,11 +32,8 @@ object Algos:
       ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
     // val (graph = cg, longEdges = long) = ClusterGraph.stripLongEdges(in.clusterGraph)
     val cgi = ImproveClusters(cg).run()
-    (if useCccm then
-       Crossings(cgi, ConfluentLayout.pseudoTracks(cgi), balance = true)
-         .solveMilp()
-         .emb
-     else ConGreedy(cgi).mkPCEmbedding)
+    (if useCccm then Crossings(cgi, ConfluentLayout.pseudoTracks(cgi), balance = true).solveMilp()
+     else ConGreedy(cgi).mkEmbedding)
       .copy(longEdges = long)
   end embed
 end Algos
@@ -87,13 +84,13 @@ end cpsatBucketIntegrity
   val emb = Algos.embed(in, useCccm = false)
   val styles = PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
   val svg =
-    PearlChainDrawing.withDefaults(_.copy(useSafeGeo = safeGeo), styles)(emb, in.vertexLabels).mkSvg
+    Drawing.withDefaults(_.copy(useSafeGeo = safeGeo), styles)(emb, in.vertexLabels).mkSvg
   os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
 
 @main def drawWithDefaultStyle(file: os.Path, out: os.Path, exactCccm: Boolean, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)
   val emb = Algos.embed(in, useCccm = exactCccm)
-  val svg = PearlChainDrawing
+  val svg = Drawing
     .withDefaults(_.copy(useSafeGeo = safeGeo), PearlChainStyles.defaultLight)(emb, in.vertexLabels)
     .mkSvg
   os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
