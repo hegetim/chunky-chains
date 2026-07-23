@@ -98,14 +98,23 @@ end cpsatBucketIntegrity
   os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
 end drawWithDefaultStyle
 
-@main def drawConfluent(file: os.Path, out: os.Path, exactCccm: Boolean, safeGeo: Boolean) =
+@main def drawConfluent(
+    file: os.Path,
+    out: os.Path,
+    exactCccm: Boolean,
+    safeGeo: Boolean,
+    useDefaultStyle: Boolean
+) =
   val in = GraphIO.readGv(file)
   val emb = Algos.embed(in, confluent = true, useCccm = exactCccm)
+  val style =
+    if useDefaultStyle then PearlChainStyles.defaultLight
+    else PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
   val svg = Drawing
-    .withDefaults(
-      _.copy(useSafeGeo = safeGeo, useConfluentEdges = true),
-      PearlChainStyles.defaultLight
-    )(emb, in.vertexLabels)
+    .withDefaults(_.copy(useSafeGeo = safeGeo, useConfluentEdges = true), style)(
+      emb,
+      in.vertexLabels
+    )
     .mkSvg
   os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, file.baseName)}")
 end drawConfluent

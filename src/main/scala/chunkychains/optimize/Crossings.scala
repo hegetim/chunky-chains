@@ -90,12 +90,8 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
     end for
 
     val res = ORTools.solveMilp(crossingVars.toSeq.sumAll, constraints.toSeq, use = solver) match
-      case Some(solution) =>
-        // println(DEBUG_PSEUDO_EDGES.mkString("\n"))
-        mkEmbedding(solution)
-      case None =>
-        println("infeasible")
-        ???
+      case Some(solution) => mkEmbedding(solution)
+      case None           => sys.error("infeasible")
 
     os.write.over(os.pwd / "debug.lp", LPFormat(crossingVars.toSeq.sumAll, constraints.toSeq))
 
@@ -116,7 +112,6 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
         else sorted.length
       if cid % 2 == 0 then buckets += sorted.splitAt(btmIdx)
       else buckets += sorted.reverse.splitAt(sorted.length - btmIdx)
-      println(s"[DEBG] ${buckets.lastOption}")
 
       if cid < tracks.length then
         val tmp = tracks(cid).toIndexedSeq.zipWithIndex
@@ -128,7 +123,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
 
     buckets.toIndexedSeq match
       case (topL, topR) +: inter :+ (botL, botR) =>
-        ChainEmbedding(g, topL ++ topR, botL ++ botR, inter, tracksSorted.toIndexedSeq)
+        ChainEmbedding(g, topR ++ topL, botL ++ botR, inter, tracksSorted.toIndexedSeq)
   end mkEmbedding
 
 end Crossings

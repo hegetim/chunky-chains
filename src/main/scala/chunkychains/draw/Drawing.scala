@@ -289,7 +289,6 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
       val labels = mutable.ArrayBuffer.empty[LabelTarget]
       for u <- emb.group(cid, side) do
         labels += LabelTarget(nodes(u).phi, vertexLabels(u), LT.Vertex(u))
-        if cid == 0 then println(s"[DEBG] label for vertex $u at φ=${nodes(u).phi}")
         for v <- longEdgeGraph(u).neighbors do
           labels += LabelTarget(nodes(u).phi, vertexLabels(v), LT.LongEdge(Edge(u, v)))
       if isTerminal then
