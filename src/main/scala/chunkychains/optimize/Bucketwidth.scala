@@ -20,7 +20,8 @@ object Bucketwidth:
       val yb = x(bound - 1, g(e.from)) <= x(bound - 2, g(e.to)) + x(bound - 1, g(e.to))
       y0 +: yi :+ yb
 
-    for sol <- ORTools.solveMilp(capacity, b1 ++ b2 ++ yv, use = solver)
-    yield GurobiSolution.xVars2cg(g, sol.solution.toSeq)
+    ORTools
+      .solveMilp(capacity, b1 ++ b2 ++ yv, use = solver)
+      .map(res => GurobiSolution.xVars2cg(g, res.solution.toSeq))
   end milp
 end Bucketwidth

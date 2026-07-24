@@ -1,7 +1,7 @@
 package chunkychains
 package optimize
 
-import core.SimpleGraph, SimpleGraph.{AdjacencyMatrix, GraphBuffer, Vertex}
+import core.SimpleGraph, SimpleGraph.{AdjacencyMatrix, Vertex}
 import scala.collection.BitSet
 
 object BicliqueCover:
@@ -17,7 +17,7 @@ object BicliqueCover:
   def apply(graph: core.SimpleGraph, solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`) =
     val bip = SimpleGraph.bipartition(graph).getOrElse(sys.error(s"${graph.show} is not bipartite"))
     if bip.size == 1 then Some(Seq(Biclique(bip, BitSet(0 until graph.numberOfVertices*) diff bip)))
-    else milp(graph, bip.size, solver)
+    else milp(graph, bip.size, solver).asOption
   end apply
 
   private def milp(g: SimpleGraph, k: Int, solver: ORTools.MilpSolver) =
@@ -33,8 +33,9 @@ object BicliqueCover:
       constraints += y1(i, u) + y2(i, v) <= z(i)
       constraints += y1(i, v) + y2(i, u) <= z(i)
     val objective = (0 until k).map(z).sumAll
-    for solution <- ORTools.solveMilp(objective, constraints.toSeq, maximize = false, use = solver)
-    yield mkCover(g, k, solution)
+    ORTools
+      .solveMilp(objective, constraints.toSeq, maximize = false, use = solver)
+      .map(mkCover(g, k, _))
   end milp
 
   case class Biclique(a: BitSet, b: BitSet)
@@ -53,26 +54,5 @@ object BicliqueCover:
     def checkAll(g: SimpleGraph, bcs: Seq[Biclique]) =
       val a = AdjacencyMatrix(g)
       for bc <- bcs; u <- bc.a; v <- bc.b do assert(a(u, v), s"edge $u -> $v not in graph")
-
-  @main def testBicliqueCover() =
-    val rand = util.Random(12345678)
-    val (a, b) = (10, 10)
-    val forbidden =
-      val (fa, fb) = (rand.nextInt(a), rand.nextInt(b) + a)
-      if fa < fb then fa -> fb else fb -> fa
-    println(s"[DEBG] $forbidden")
-    val buf = GraphBuffer.reserve(a + b)
-    for u <- 0 until a; v <- a until a + b if (u, v) != forbidden do buf += u -> v
-    println(buf.mkGraph.show)
-    val res = BicliqueCover(buf.mkGraph)
-    res.foreach(Biclique.checkAll(buf.mkGraph, _))
-    println(res)
-  end testBicliqueCover
-
-  @main def coverFromFile(path: os.Path) =
-    val in = GraphIO.readGv(path)
-    val res = BicliqueCover(in.simpleGraph)
-    res.foreach(Biclique.checkAll(in.simpleGraph, _))
-    println(res)
 
 end BicliqueCover

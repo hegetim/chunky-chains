@@ -89,13 +89,11 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
       topGate = btmGate
     end for
 
-    val res = ORTools.solveMilp(crossingVars.toSeq.sumAll, constraints.toSeq, use = solver) match
-      case Some(solution) => mkEmbedding(solution)
-      case None           => sys.error("infeasible")
+    val obj = crossingVars.toSeq.sumAll
 
     os.write.over(os.pwd / "debug.lp", LPFormat(crossingVars.toSeq.sumAll, constraints.toSeq))
 
-    res
+    ORTools.solveMilp(obj, constraints.toSeq, use = solver).map(mkEmbedding)
   end solveMilp
 
   private def mkEmbedding(sol: ORTools.MilpSolution) =

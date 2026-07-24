@@ -23,8 +23,9 @@ object BucketIntegrity:
       y0 +: yi :+ yb
     val obj = (for e <- g.edges; i <- 0 until bound yield yj(i, e)).sumAll
 
-    for sol <- ORTools.solveMilp(obj, b1 ++ b2 ++ yu ++ yv, maximize = true, use = solver)
-    yield GurobiSolution.xVars2cg(g, sol.solution.toSeq).cg
+    ORTools
+      .solveMilp(obj, b1 ++ b2 ++ yu ++ yv, maximize = true, use = solver)
+      .map(res => GurobiSolution.xVars2cg(g, res.solution.toSeq).cg)
   end milp
 
   def cpsat(g: SimpleGraph, capacity: Int) =

@@ -39,3 +39,30 @@ object variable:
       def apply(word: BaseWord[Int] { type Out = LinearExpr }): LinearExpr =
         LinearExpr(word._id, isInt = true, Double.NegativeInfinity, Double.PositiveInfinity)
 end variable
+
+enum OptimizationResult[T]:
+  case Optimal(t: T)
+  case Feasible(t: T)
+  case Error(msg: String)
+
+  def fold[R](err: String => R)(f: T => R): R = this match
+    case Optimal(solution) => f(solution)
+    case Feasible(best)    => f(best)
+    case Error(msg)        => err(msg)
+
+  def map[R](f: T => R): OptimizationResult[R] = this match
+    case Optimal(solution) => Optimal(f(solution))
+    case Feasible(best)    => Optimal(f(best))
+    case Error(msg)        => Error[R](msg)
+
+  def asOption = this match
+    case Optimal(solution) => Some(solution)
+    case Feasible(best)    => Some(best)
+    case Error(_)          => None
+
+  def getOrElseError = this match
+    case Optimal(t)  => t
+    case Feasible(t) => t
+    case Error(msg)  => sys.error(msg)
+
+end OptimizationResult

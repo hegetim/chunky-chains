@@ -3,7 +3,7 @@ package chunkychains
 import core.{ClusterGraph, SimpleGraph}
 import layout.*
 import draw.{Drawing, PearlChainStyles, SvgUtils}
-import chunkychains.optimize.{BucketIntegrity, Bucketwidth, Crossings, ORTools}
+import chunkychains.optimize.{BucketIntegrity, Bucketwidth, Crossings, OptimizationResult, ORTools}
 
 private val seed = 0x99c0ffee
 
@@ -34,7 +34,7 @@ object Algos:
     val cgi = ImproveClusters(cg).run()
     val tracks =
       if confluent then ConfluentLayout.mkTracks(cgi) else ConfluentLayout.pseudoTracks(cgi)
-    (if useCccm then Crossings(cgi, tracks, balance = true).solveMilp()
+    (if useCccm then Crossings(cgi, tracks, balance = true).solveMilp().getOrElseError
      else ConGreedy(cgi).mkEmbedding)
       .copy(longEdges = long)
   end embed
@@ -50,8 +50,8 @@ end orderedBucketIntegrity
 
 @main def milpBucketIntegrity(path: os.Path, c: Int, out: os.Path, solver: Int) =
   val in = GraphIO.readGv(path)
-  val cg = BucketIntegrity.milp(in.simpleGraph, c, ORTools.MilpSolver.fromOrdinal(solver)) getOrElse
-    sys.error(s"Could not solve MILP for ${path.baseName}")
+  val cg =
+    BucketIntegrity.milp(in.simpleGraph, c, ORTools.MilpSolver.fromOrdinal(solver)).getOrElseError
   in.graphAttributes += "bucketCap" -> c.toString
   val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
   os.write.over(out, dot)
@@ -76,10 +76,21 @@ end cpsatBucketIntegrity
 
 @main def milpBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
-  val (c = c, cg = cg) = Bucketwidth.milp(in.simpleGraph).get
-  in.graphAttributes += "bucketCap" -> c.toString
-  val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
-  os.write.over(out, dot)
+  val res = Bucketwidth.milp(in.simpleGraph) match
+    case OptimizationResult.Optimal(res @ (_, c)) =>
+      println(s">>>> '${path.baseName}' OPTIMAL c=$c")
+      Some(res)
+    case OptimizationResult.Feasible(res @ (_, c)) =>
+      println(s">>>> '${path.baseName}' TIME_LIMIT c=$c")
+      Some(res)
+    case OptimizationResult.Error(msg) =>
+      println(s">>>> '${path.baseName}' ERROR $msg")
+      None
+  for (cg, c) <- res do
+    in.graphAttributes += "bucketCap" -> c.toString
+    val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+    os.write.over(out, dot)
+end milpBucketWidth
 
 @main def drawPearlChainFromFile(file: os.Path, out: os.Path, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)

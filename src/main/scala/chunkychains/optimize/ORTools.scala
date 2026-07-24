@@ -2,31 +2,47 @@ package chunkychains.optimize
 
 import com.google.ortools.linearsolver as lin
 import com.google.ortools.sat
-import scala.annotation.tailrec
+import annotation.tailrec
+import concurrent.duration.Duration
 
 object ORTools:
   enum MilpSolver:
     case SCIP, CBC, BOP, `CP-SAT`
 
+  case class Settings(
+      numThreads: Int,
+      timeLimit: Duration,
+      verbose: Boolean
+  )
+
+  val defaults = Settings(numThreads = 0, timeLimit = Duration.Inf, verbose = true)
+
   def solveMilp(
       obj: LinearExpr,
       st: Seq[Constraint],
       maximize: Boolean = false,
-      use: MilpSolver = MilpSolver.SCIP
+      use: MilpSolver = MilpSolver.SCIP,
+      settings: Settings = defaults
   ) =
     com.google.ortools.Loader.loadNativeLibraries()
     val solver = lin.MPSolver.createSolver(use.toString)
     assert(solver != null, "Could not create solver")
+    if settings.numThreads > 0 then solver.setNumThreads(settings.numThreads)
+    if settings.timeLimit.isFinite then solver.setTimeLimit(settings.timeLimit.toMillis)
+    if settings.verbose then solver.enableOutput()
+    else solver.suppressOutput()
     val vars = mkMilpVars(solver, obj +: st.flatMap(_.exprs))
     for cstr <- st do mkMilpConstraint(solver, vars, cstr)
     mkMilpObjective(solver, vars, obj, maximize)
-    solver.enableOutput() // DEBUG
     solver.solve() match
       case lin.MPSolver.ResultStatus.OPTIMAL =>
-        Some(MilpSolution(vars.map((id, v) => id -> v.solutionValue()), solver.objective().value()))
-      case status =>
-        println(s"[WARN] No optimal solution found: $status")
-        None
+        OptimizationResult.Optimal:
+          MilpSolution(vars.map((id, v) => id -> v.solutionValue()), solver.objective().value())
+      case lin.MPSolver.ResultStatus.FEASIBLE =>
+        OptimizationResult.Feasible:
+          MilpSolution(vars.map((id, v) => id -> v.solutionValue()), solver.objective().value())
+      case status => OptimizationResult.Error(status.toString)
+    end match
   end solveMilp
 
   private def mkMilpVars(solver: lin.MPSolver, exprs: Seq[LinearExpr]) =
