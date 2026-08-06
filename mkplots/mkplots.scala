@@ -10,7 +10,8 @@ import Model.*, Parse.*
     heuristics: os.Path,
     gurobi: os.Path,
     highsSolutions: os.Path,
-    highsRuntime: os.Path
+    highsRuntime: os.Path,
+    bucketwidth: os.Path
 ) =
   val highsRt = (for
     line <- os.read(highsRuntime).linesIterator
@@ -32,6 +33,11 @@ import Model.*, Parse.*
     line <- os.read(heuristics).linesIterator
     x <- heuristicsLine(line)
   yield s"${x.file}/${x.mode}/${x.c}" -> x.record).toMap
+
+  val bwRecords = (for
+    line <- os.read(bucketwidth).linesIterator
+    x <- bucketwidthLine(line)
+  yield x.file -> x.record).toMap
 
   val data = (for
     line <- os.read(basics).linesIterator
@@ -68,7 +74,8 @@ import Model.*, Parse.*
         pca_star = heuristicsRecords(s"${x.file}/pca*/12"),
         nchc_star = heuristicsRecords(s"${x.file}/nchc*/12")
       )
-  yield PerGraph(x.file, x.n, x.m, x.delta, x.diam, c4, c8, c12)).toSeq
+    bw = bwRecords(x.file)
+  yield PerGraph(x.file, x.n, x.m, x.delta, x.diam, c4, c8, c12, bw)).toSeq
 
   val rainbowPlot = data
     .map(x => s"${x.n}\t${x.m}\t${x.color}")
@@ -91,6 +98,21 @@ import Model.*, Parse.*
     .map(_.mkString("\t"))
     .mkString("m\tc4h\tc8h\tc12h\tc4o\tc8o\tc12o\n", "\n", "\n")
   os.write.over(os.pwd / s"cml-$jobname.dat", cmlScatterPlot)
+
+  val bwScatterPlot = data
+    .map(x =>
+      Seq(
+        x.n,
+        x.m,
+        x.bw.objective,
+        if x.bw.isOptimal then x.bw.objective else "nan",
+        if !x.bw.isOptimal then x.bw.objective else "nan"
+      )
+    )
+    .toSet
+    .map(_.mkString("\t"))
+    .mkString("n\tm\tbw\topt\theur\n", "\n", "\n")
+  os.write.over(os.pwd / s"bw-$jobname.dat", bwScatterPlot)
 
   val cmlHistogram =
     val hist = mutable.Map(
@@ -145,6 +167,16 @@ import Model.*, Parse.*
     // format: on
   end cmlHistogram
   os.write.over(os.pwd / s"cml-hist-$jobname.txt", cmlHistogram)
+
+  val bwHistogram =
+    val opt = data.map(_.bw).filter(_.isOptimal).groupMapReduce(_.objective)(_ => 1)(_ + _)
+    val heur = data.map(_.bw).filter(!_.isOptimal).groupMapReduce(_.objective)(_ => 1)(_ + _)
+    val keys = opt.keySet ++ heur.keySet
+    val (min, max) = keys.min -> keys.max
+    (min to max)
+      .map(bw => s"$bw\t${opt.getOrElse(bw, 0)}\t${heur.getOrElse(bw, 0)}")
+      .mkString("bw\topt\theur\n", "\n", "\n")
+  os.write.over(os.pwd / s"bw-hist-$jobname.dat", bwHistogram)
 
   val cmlkBoxPlot =
     val cmlk = data
@@ -249,6 +281,16 @@ import Model.*, Parse.*
       .mkString(("x" +: keys).mkString("", "\t", "\n"), "\n", "\n")
   end runtimePlot
   os.write.over(os.pwd / s"runtime-$jobname.dat", runtimePlot)
+
+  val bwRuntimePlot =
+    val rt = Statistics(data.map(_.bw.runtime))
+    (0 to 1000)
+      .map(_ / 1000.0)
+      .map: q =>
+        val res = rt.quantile(q)
+        s"$q\t${if res >= 3600 then "nan" else res}"
+      .mkString("x\tbw\n", "\n", "\n")
+  os.write.over(os.pwd / s"bw-runtime-$jobname.dat", bwRuntimePlot)
 end run
 
 object Model:
@@ -260,7 +302,8 @@ object Model:
       diam: Int,
       c4: ByCap,
       c8: Option[ByCap],
-      c12: Option[ByCap]
+      c12: Option[ByCap],
+      bw: BySolver
   ):
     def color = List(c4.anyOpt, c8.fold(true)(_.anyOpt), c12.fold(true)(_.anyOpt)).count(x => x)
     def k = name match
@@ -333,6 +376,16 @@ object Parse:
     case _ =>
       println(s"not in heuristics format: $line")
       None
+
+  def bucketwidthLine(line: String) = line match
+    case "file;mode;solver;status;objective;best_bound;runtime" | "" =>
+      None // ignore header and empty lines
+    case s"$file;bucketwidth;cp-sat;$status;$objective;$_;$runtime" =>
+      val obj = objective.toInt
+      Some((file = file, record = BySolver(status == "OPTIMAL", obj, runtime.toDouble)))
+    case _ =>
+      println(s"not in bucketwidth format: $line")
+      None
 end Parse
 
 class Statistics(data: Seq[Double]):
@@ -352,7 +405,8 @@ class Statistics(data: Seq[Double]):
   private def alpha(quart: Int) = (quart * (n + 1)) / 4.0 - k(quart)
   private def alpha(q: Double) = (q * (n + 1)) - k(q)
 
-  def quantile(q: Double) = if q == 1.0 then max
+  // if q == 1.0 then max // fixme potential bug
+  def quantile(q: Double) = if k(q) + 1 >= n then max
   else sorted(k(q)) + alpha(q) * (sorted(k(q) + 1) - sorted(k(q)))
 
   def whiskers =
