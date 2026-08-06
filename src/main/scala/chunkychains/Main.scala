@@ -4,6 +4,7 @@ import core.{ClusterGraph, SimpleGraph}
 import layout.*
 import draw.{Drawing, PearlChainStyles, SvgUtils}
 import chunkychains.optimize.{BucketIntegrity, Bucketwidth, Crossings, OptimizationResult, ORTools}
+import scala.concurrent.duration.Duration
 
 private val seed = 0x99c0ffee
 
@@ -76,7 +77,8 @@ end cpsatBucketIntegrity
 
 @main def milpBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
-  val res = Bucketwidth.milp(in.simpleGraph) match
+  val settings = ORTools.defaults.copy(timeLimit = Duration("1h"))
+  val res = Bucketwidth.milp(in.simpleGraph, settings, ORTools.MilpSolver.`CP-SAT`) match
     case OptimizationResult.Optimal(res @ (_, c)) =>
       println(s">>>> '${path.baseName}' OPTIMAL c=$c")
       Some(res)

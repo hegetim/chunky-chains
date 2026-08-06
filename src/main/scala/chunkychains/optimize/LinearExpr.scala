@@ -42,7 +42,15 @@ object LinearExpr:
     @targetName("greaterThanOrEqual") def >=(lower: LinearExpr) = lower <= lambda
     @targetName("equal") def ===(that: LinearExpr) = Constraint.Equal(LinearExpr(lambda), that)
 
-  extension (exprs: Seq[LinearExpr]) def sumAll = exprs.fold(LinearExpr(0.0))(_ + _)
+  extension (exprs: Seq[LinearExpr])
+    def sumAll: LinearExpr = exprs match
+      case Seq()     => LinearExpr(0.0)
+      case Seq(e)    => e
+      case Seq(a, b) => a + b
+      case _         =>
+        val n = exprs.length
+        val (left, right) = exprs.splitAt(n / 2)
+        left.sumAll + right.sumAll
 
   def normalized(expr: LinearExpr): (Double, Map[String, Double]) =
     def go(scale: Double, next: LinearExpr): (Double, Map[String, Double]) = next match

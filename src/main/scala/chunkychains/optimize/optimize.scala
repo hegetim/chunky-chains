@@ -52,7 +52,7 @@ enum OptimizationResult[T]:
 
   def map[R](f: T => R): OptimizationResult[R] = this match
     case Optimal(solution) => Optimal(f(solution))
-    case Feasible(best)    => Optimal(f(best))
+    case Feasible(best)    => Feasible(f(best))
     case Error(msg)        => Error[R](msg)
 
   def asOption = this match
