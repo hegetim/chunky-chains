@@ -77,7 +77,7 @@ end cpsatBucketIntegrity
 
 @main def milpBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
-  val settings = ORTools.defaults.copy(timeLimit = Duration("1h"))
+  val settings = ORTools.defaults.copy(numThreads = 8) // .copy(timeLimit = Duration("1h"))
   val res = Bucketwidth.milp(in.simpleGraph, settings, ORTools.MilpSolver.`CP-SAT`) match
     case OptimizationResult.Optimal(res @ (_, c)) =>
       println(s">>>> '${path.baseName}' OPTIMAL c=$c")

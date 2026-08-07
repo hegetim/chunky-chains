@@ -22,7 +22,8 @@ object ORTools:
       st: Seq[Constraint],
       maximize: Boolean = false,
       use: MilpSolver = MilpSolver.SCIP,
-      settings: Settings = defaults
+      settings: Settings = defaults,
+      hints: Map[String, Double] = Map.empty
   ) =
     com.google.ortools.Loader.loadNativeLibraries()
     val solver = lin.MPSolver.createSolver(use.toString)
@@ -34,6 +35,9 @@ object ORTools:
     val vars = mkMilpVars(solver, obj +: st.flatMap(_.exprs))
     for cstr <- st do mkMilpConstraint(solver, vars, cstr)
     mkMilpObjective(solver, vars, obj, maximize)
+    val (hintVars, hintVals) =
+      vars.filter((id, _) => hints.contains(id)).map((id, v) => v -> hints(id)).unzip
+    solver.setHint(hintVars.toArray, hintVals.toArray)
     solver.solve() match
       case lin.MPSolver.ResultStatus.OPTIMAL =>
         OptimizationResult.Optimal:
