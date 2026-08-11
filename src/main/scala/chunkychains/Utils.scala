@@ -8,15 +8,18 @@ given scala.util.CommandLineParser.FromString[os.Path] = (s: String) =>
 
 extension (obj: Ordering.type) def derived[A <: reflect.Enum]: Ordering[A] = Ordering.by(_.ordinal)
 
-def binSearch(from: Int, to: Int)(runMin: (i: Int) => Boolean): Int =
-  if from == to then to
-  else
-    val m = from + (to - from) / 2
-    val res = runMin(m)
-    if res then
-      if from == m then m
-      else binSearch(from, m)(runMin)
-    else binSearch(m + 1, to)(runMin)
+def binSearch[T](from: Int, to: Int)(runMin: (i: Int) => Option[T]): (Int, Option[T]) =
+  var (l, r) = from -> to
+  var res = Option.empty[T]
+  while l <= r do
+    val m = l + (r - l) / 2
+    val next = runMin(m)
+    if next.isDefined then
+      r = m - 1
+      res = next
+    else l = m + 1
+  l -> res
+end binSearch
 
 enum LR derives Ordering { case Left, Right }
 

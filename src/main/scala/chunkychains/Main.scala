@@ -35,7 +35,13 @@ object Algos:
     val cgi = ImproveClusters(cg).run()
     val tracks =
       if confluent then ConfluentLayout.mkTracks(cgi) else ConfluentLayout.pseudoTracks(cgi)
-    (if useCccm then Crossings(cgi, tracks, balance = true).solveMilp().getOrElseError
+    (if useCccm then
+       Crossings(cgi, tracks, balance = true)
+         .solveMilp(settings =
+           ORTools.defaults
+             .copy(timeLimit = Duration("24h") /*, extraParams = "use_lns_only: true" */ )
+         )
+         .getOrElseError
      else ConGreedy(cgi).mkEmbedding)
       .copy(longEdges = long)
   end embed
@@ -58,15 +64,6 @@ end orderedBucketIntegrity
   os.write.over(out, dot)
 end milpBucketIntegrity
 
-@main def cpsatBucketIntegrity(path: os.Path, c: Int, out: os.Path) =
-  val in = GraphIO.readGv(path)
-  val cg = BucketIntegrity.cpsat(in.simpleGraph, c) // getOrElse
-  // sys.error(s"Could not solve CPSAT for ${path.baseName}")
-  // in.graphAttributes += "bucketCap" -> c.toString
-  // val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
-  // os.write.over(out, dot)
-end cpsatBucketIntegrity
-
 @main def branchingBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
   val (c = c, clustering = clustering) = PerfectChain.binSearchMinC(in.simpleGraph)
@@ -77,7 +74,7 @@ end cpsatBucketIntegrity
 
 @main def milpBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
-  val settings = ORTools.defaults.copy(numThreads = 8) // .copy(timeLimit = Duration("1h"))
+  val settings = ORTools.defaults.copy(timeLimit = Duration("2h")) // .copy(numThreads = 6)
   val res = Bucketwidth.milp(in.simpleGraph, settings, ORTools.MilpSolver.`CP-SAT`) match
     case OptimizationResult.Optimal(res @ (_, c)) =>
       println(s">>>> '${path.baseName}' OPTIMAL c=$c")
@@ -93,6 +90,16 @@ end cpsatBucketIntegrity
     val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
     os.write.over(out, dot)
 end milpBucketWidth
+
+@main def satBucketWidth(path: os.Path, out: os.Path) =
+  val in = GraphIO.readGv(path)
+  val res = Bucketwidth.binSearchSat(in.simpleGraph)
+  println(res)
+
+@main def maxSatBucketWidth(path: os.Path, out: os.Path) =
+  val in = GraphIO.readGv(path)
+  val res = Bucketwidth.maxSat(in.simpleGraph)
+  println(res)
 
 @main def drawPearlChainFromFile(file: os.Path, out: os.Path, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)

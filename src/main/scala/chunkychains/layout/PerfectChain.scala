@@ -384,7 +384,7 @@ object PerfectChain:
         assert(clusters.nonEmpty, "clusters was empty")
         bestC = capacity
         bestClustering = clusters
-      res.isDefined
+      res
 
     (c = bestC, clustering = bestClustering)
   end binSearchMinC

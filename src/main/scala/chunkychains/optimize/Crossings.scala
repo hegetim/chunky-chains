@@ -26,7 +26,10 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
     assert(u != s && u != t && v != s && v != t && u != v && s != t)
     variable.int(s"y${u.show}_${v.show}_${s.show}_${t.show}") between 0 and 1
 
-  def solveMilp(solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`) =
+  def solveMilp(
+      solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`,
+      settings: ORTools.Settings = ORTools.defaults
+  ) =
     val constraints = collection.mutable.ArrayBuffer.empty[Constraint]
     val crossingVars = collection.mutable.ArrayBuffer.empty[LinearExpr]
     // val DEBUG_PSEUDO_EDGES = collection.mutable.ArrayBuffer.empty[(TorV, TorV)]
@@ -93,7 +96,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
 
     os.write.over(os.pwd / "debug.lp", LPFormat(crossingVars.toSeq.sumAll, constraints.toSeq))
 
-    ORTools.solveMilp(obj, constraints.toSeq, use = solver).map(mkEmbedding)
+    ORTools.solveMilp(obj, constraints.toSeq, use = solver, settings = settings).map(mkEmbedding)
   end solveMilp
 
   private def mkEmbedding(sol: ORTools.MilpSolution) =

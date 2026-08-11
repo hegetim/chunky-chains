@@ -12,10 +12,12 @@ object ORTools:
   case class Settings(
       numThreads: Int,
       timeLimit: Duration,
-      verbose: Boolean
+      verbose: Boolean,
+      extraParams: String
   )
 
-  val defaults = Settings(numThreads = 0, timeLimit = Duration.Inf, verbose = true)
+  val defaults =
+    Settings(numThreads = 0, timeLimit = Duration.Inf, verbose = true, extraParams = "")
 
   def solveMilp(
       obj: LinearExpr,
@@ -37,7 +39,9 @@ object ORTools:
     mkMilpObjective(solver, vars, obj, maximize)
     val (hintVars, hintVals) =
       vars.filter((id, _) => hints.contains(id)).map((id, v) => v -> hints(id)).unzip
-    solver.setHint(hintVars.toArray, hintVals.toArray)
+    if hints.nonEmpty then solver.setHint(hintVars.toArray, hintVals.toArray)
+    if settings.extraParams.nonEmpty then
+      solver.setSolverSpecificParametersAsString(settings.extraParams)
     solver.solve() match
       case lin.MPSolver.ResultStatus.OPTIMAL =>
         OptimizationResult.Optimal:
