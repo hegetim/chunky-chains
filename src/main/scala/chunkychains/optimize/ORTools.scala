@@ -2,8 +2,9 @@ package chunkychains.optimize
 
 import com.google.ortools.linearsolver as lin
 import com.google.ortools.sat
-import annotation.tailrec
 import concurrent.duration.Duration
+
+import annotation.tailrec
 
 object ORTools:
   enum MilpSolver:
@@ -44,14 +45,15 @@ object ORTools:
       solver.setSolverSpecificParametersAsString(settings.extraParams)
     solver.solve() match
       case lin.MPSolver.ResultStatus.OPTIMAL =>
-        OptimizationResult.Optimal:
-          MilpSolution(vars.map((id, v) => id -> v.solutionValue()), solver.objective().value())
+        OptimizationResult.Optimal(mkSolution(vars, solver))
       case lin.MPSolver.ResultStatus.FEASIBLE =>
-        OptimizationResult.Feasible:
-          MilpSolution(vars.map((id, v) => id -> v.solutionValue()), solver.objective().value())
+        OptimizationResult.Feasible(mkSolution(vars, solver), solver.objective.bestBound)
       case status => OptimizationResult.Error(status.toString)
     end match
   end solveMilp
+
+  private def mkSolution(vars: Map[String, lin.MPVariable], solver: lin.MPSolver) =
+    MilpSolution(vars.map((id, v) => id -> v.solutionValue()), solver.objective().value())
 
   private def mkMilpVars(solver: lin.MPSolver, exprs: Seq[LinearExpr]) =
     val res = collection.mutable.Map.empty[String, lin.MPVariable]
@@ -120,17 +122,117 @@ object ORTools:
           sat.LinearExpr.sum((terms :+ sat.LinearExpr.constant(cst.toLong)).toArray)
         else sat.LinearExpr.sum(terms.toArray)
 
-  def solveCpSat(model: sat.CpModel) =
+  def solveSat(
+      frags: Seq[SatExpr.InSatModel],
+      obj: Option[SatExpr.InSatObj],
+      maximize: Boolean = false,
+      settings: Settings = defaults,
+      hints: Map[String, Int] = Map.empty,
+      extraParams: sat.SatParameters.Builder => Unit = _ => ()
+  ) =
     com.google.ortools.Loader.loadNativeLibraries()
-    val solver = new sat.CpSolver()
-    solver.getParameters.setLogSearchProgress(true)
-    solver.getParameters.setLogToStdout(true)
-    val status = solver.solve(model)
-    status match
-      case sat.CpSolverStatus.OPTIMAL | sat.CpSolverStatus.FEASIBLE =>
-        Some(solver)
-      case _ =>
-        println(s"[WARN] No feasible solution found: $status")
-        None
-  end solveCpSat
+    if settings.extraParams.nonEmpty then
+      println(s"[WARN] ignored extra params:\n${settings.extraParams}")
+
+    val solver = sat.CpSolver()
+    solver.setLogCallback(LogFile.append)
+    solver.getParameters
+      .setNumWorkers(settings.numThreads)
+      .setMaxTimeInSeconds(settings.timeLimit.toUnit(concurrent.duration.SECONDS))
+      .setLogSearchProgress(settings.verbose)
+      .setLogToStdout(false)
+      .setSymmetryLevel(4)
+    extraParams(solver.getParameters)
+
+    val (model = model, bools = bools, ints = ints) = mkModel(frags, obj, maximize, hints)
+
+    val sol = new CPSatSolution:
+      override def bool(id: String) = solver.booleanValue(bools(id))
+      override def int(id: String) = solver.value(ints(id)).toInt
+      override def objective = solver.objectiveValue()
+      override def toHints =
+        bools.view.mapValues(b => if solver.booleanValue(b) then 1 else 0).toMap
+          ++ ints.view.mapValues(solver.value(_).toInt)
+      override def allVars = toHints.toSeq.map((s, i) => s -> i.toDouble)
+
+    solver.solve(model) match
+      case sat.CpSolverStatus.OPTIMAL  => OptimizationResult.Optimal(sol)
+      case sat.CpSolverStatus.FEASIBLE =>
+        OptimizationResult.Feasible(sol, solver.bestObjectiveBound)
+      case status => OptimizationResult.Error(status.toString())
+  end solveSat
+
+  private def mkModel(
+      frags: Seq[SatExpr.InSatModel],
+      obj: Option[SatExpr.InSatObj],
+      maximize: Boolean,
+      hints: Map[String, Int]
+  ) =
+    import scala.jdk.CollectionConverters.*
+
+    val boolVars = collection.mutable.HashMap.empty[String, sat.BoolVar]
+    val intVars = collection.mutable.HashMap.empty[String, sat.IntVar]
+    val model = sat.CpModel()
+
+    def mkLit(l: SatExpr.Literal) =
+      val v = boolVars.getOrElseUpdate(l.id, model.newBoolVar(l.id))
+      if l.negated then v.not else v
+
+    def mkSum(sum: SatExpr.Sum) =
+      val (w, v) = (sum.x :: sum.xs).unzip
+      sat.LinearExpr.weightedSum(v.map(mkLit).toArray, w.map(_.toLong).toArray)
+
+    def mkInt(i: SatExpr.IntExpr) = i match
+      case SatExpr.IntExpr.Const(i)        => model.newConstant(i)
+      case SatExpr.IntExpr.Var(id, lb, ub) =>
+        intVars.getOrElseUpdate(id, model.newIntVar(lb, ub, id))
+
+    frags.foreach:
+      case l @ SatExpr.Literal(_, _) => model.addBoolAnd(java.util.List.of(mkLit(l)))
+      case SatExpr.XOR(a, b)         => model.addBoolXor(java.util.List.of(mkLit(a), mkLit(b)))
+      case SatExpr.AtLeastOne(l, ls) => model.addBoolOr((l :: ls).map(mkLit).asJava)
+      case SatExpr.AtMostOne(l, ls)  => model.addAtMostOne((l :: ls).map(mkLit).asJava)
+      case SatExpr.ExactlyOne(l, ls) => model.addExactlyOne((l :: ls).map(mkLit).asJava)
+      case SatExpr.LinConstraint.EqualTo(s, i)        => model.addEquality(mkSum(s), mkInt(i))
+      case SatExpr.LinConstraint.LessThan(s, i)       => model.addLessThan(mkSum(s), mkInt(i))
+      case SatExpr.LinConstraint.LessOrEqual(s, i)    => model.addLessOrEqual(mkSum(s), mkInt(i))
+      case SatExpr.LinConstraint.GreaterThan(s, i)    => model.addGreaterThan(mkSum(s), mkInt(i))
+      case SatExpr.LinConstraint.GreaterOrEqual(s, i) => model.addGreaterOrEqual(mkSum(s), mkInt(i))
+
+    for term <- (obj.map:
+        case sum: SatExpr.Sum     => mkSum(sum)
+        case lit: SatExpr.Literal => mkLit(lit)
+        case int: SatExpr.IntExpr => mkInt(int)
+      )
+    do
+      if maximize then model.maximize(term)
+      else model.minimize(term)
+
+    for (id, x) <- hints do
+      boolVars.get(id).foreach(model.addHint(_, x != 0))
+      intVars.get(id).foreach(model.addHint(_, x))
+
+    (model = model, ints = intVars, bools = boolVars)
+  end mkModel
+
+  trait CPSatSolution:
+    def bool(id: String): Boolean
+    def int(id: String): Int
+    def objective: Double
+    def allVars: Seq[(String, Double)]
+    def toHints: Map[String, Int]
+
+  def filterCPSatLog(s: String) =
+    if s.startsWith("[Symmetry]") || s.startsWith("#") then println(s)
+
+  object LogFile:
+    import java.nio.file.StandardOpenOption.*
+    val handle = java.io.BufferedWriter:
+      java.io.OutputStreamWriter:
+        os.write.outputStream(os.pwd / "cp-sat.log", openOptions = Seq(CREATE, WRITE, APPEND))
+    def append(line: String) =
+      handle.write(line)
+      handle.newLine()
+      handle.flush()
+  end LogFile
 end ORTools

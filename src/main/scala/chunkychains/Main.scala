@@ -37,15 +37,58 @@ object Algos:
       if confluent then ConfluentLayout.mkTracks(cgi) else ConfluentLayout.pseudoTracks(cgi)
     (if useCccm then
        Crossings(cgi, tracks, balance = true)
-         .solveMilp(settings =
+         .solveSat(settings =
            ORTools.defaults
              .copy(timeLimit = Duration("24h") /*, extraParams = "use_lns_only: true" */ )
          )
          .getOrElseError
+         ._2
      else ConGreedy(cgi).mkEmbedding)
       .copy(longEdges = long)
   end embed
 end Algos
+
+private def timed[R](f: => R): (R, Double) =
+  val start = System.nanoTime()
+  val res = f
+  res -> (System.nanoTime() - start) / 1e9
+
+private val cpsatSettings = """log_search_progress: true
+  |log_subsolver_statistics: false
+  |symmetry_level: 4
+  |optimize_with_core: true""".stripMargin
+
+@main def pipeline(path: os.Path, out: os.Path) =
+  val (in, iotime) = timed(GraphIO.readGv(path))
+  val ((cg0, c), bwtime) = timed(Bucketwidth.binSearchSat(in.simpleGraph).get)
+  val m0 = cg0.edgeRating
+  val (cg1, occtime) = timed:
+    val (buckets = buckets) = OrderedCC.refineClustering(cg0, c, seed)
+    ClusterGraph.fromBuckets(in.simpleGraph, buckets.wrap)
+  val m1 = cg1.edgeRating
+  val (cg2, ictime) = timed(ImproveClusters(cg1).run())
+  val m2 = cg2.edgeRating
+  val (tracks, trtime) = timed(ConfluentLayout.mkTracks(cg2))
+  val cxsettings = ORTools.defaults.copy(timeLimit = Duration("1h"), extraParams = cpsatSettings)
+  val (((crx, emb), crxBound), cxtime) = timed:
+    Crossings(cg2, tracks, balance = true).solveMilp(settings = cxsettings) match
+      case OptimizationResult.Optimal(t)     => t -> t._1
+      case OptimizationResult.Feasible(t, b) => t -> b
+      case OptimizationResult.Error(msg)     => sys.error(msg)
+  val (svg, drawtime) = timed:
+    val draw = Drawing.withDefaults(
+      _.copy(useConfluentEdges = true, useSafeGeo = false),
+      PearlChainStyles.defaultLight
+    )
+    draw(emb, in.vertexLabels).mkSvg
+  val (_, oitime) = timed:
+    os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, out.baseName)}")
+  val (n, m) = in.simpleGraph.numberOfVertices -> in.simpleGraph.numberOfEdges
+  println:
+    "####;filename;n;m;bw;m0;m1;m2;#tracks;#crx;crx_bnd;t_read;t_bw;t_occ;t_ic;t_tr;t_cx;t_svg;t_write"
+  println:
+    s">>>>;${path.baseName};$n;$m;$c;${m0.inter};${m1.inter};${m2.inter};${tracks.map(_.size).sum};${crx.toInt};${crxBound};$iotime;$bwtime;$occtime;$ictime;$trtime;$cxtime;$drawtime;$oitime"
+end pipeline
 
 @main def orderedBucketIntegrity(mode: String, path: os.Path, c: Int, out: os.Path) =
   val in = GraphIO.readGv(path)
@@ -79,8 +122,8 @@ end milpBucketIntegrity
     case OptimizationResult.Optimal(res @ (_, c)) =>
       println(s">>>> '${path.baseName}' OPTIMAL c=$c")
       Some(res)
-    case OptimizationResult.Feasible(res @ (_, c)) =>
-      println(s">>>> '${path.baseName}' TIME_LIMIT c=$c")
+    case OptimizationResult.Feasible(res @ (_, c), bnd) =>
+      println(s">>>> '${path.baseName}' TIME_LIMIT c=$c bnd=$bnd")
       Some(res)
     case OptimizationResult.Error(msg) =>
       println(s">>>> '${path.baseName}' ERROR $msg")
@@ -93,13 +136,23 @@ end milpBucketWidth
 
 @main def satBucketWidth(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
-  val res = Bucketwidth.binSearchSat(in.simpleGraph)
-  println(res)
+  for (cg, c) <- Bucketwidth.binSearchSat(in.simpleGraph) do
+    in.graphAttributes += "bucketCap" -> c.toString
+    val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+    os.write.over(out, dot)
 
-@main def maxSatBucketWidth(path: os.Path, out: os.Path) =
+@main def satMaxInner(path: os.Path, out: os.Path) =
   val in = GraphIO.readGv(path)
-  val res = Bucketwidth.maxSat(in.simpleGraph)
-  println(res)
+  val c = in.graphAttributes.bucketCapacity
+  val (res1, bstime) = timed(Bucketwidth.binSearchMaxInner(in.clusterGraph, c))
+  val (res2, mstime) = timed(Bucketwidth.maxInner(in.clusterGraph, c))
+  println(s"Max-Sat ${res2.status}")
+  println(s"bin-search: ${bstime}s\nmax-sat: ${mstime}s")
+  for (cg, _) <- res1 orElse res2.asOption do
+    val dot = GraphIO.writeGv(cg, in.vertexAttributes, in.edgeAttributes, in.graphAttributes)
+    os.write.over(out, dot)
+  end for
+end satMaxInner
 
 @main def drawPearlChainFromFile(file: os.Path, out: os.Path, safeGeo: Boolean) =
   val in = GraphIO.readGv(file)

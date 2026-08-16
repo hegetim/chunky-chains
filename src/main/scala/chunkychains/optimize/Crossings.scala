@@ -64,8 +64,8 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
 
       if balance && cid != 0 && cid != tracks.length then
         val (lb, ub) = mvs.length / 2 -> (mvs.length + 1) / 2
-        constraints += mvs.map(x(TorV.Track(cid, 0), _)).fold(LinearExpr(0))(_ + _) <= ub
-        constraints += mvs.map(x(TorV.Track(cid, 0), _)).fold(LinearExpr(0))(_ + _) >= lb
+        constraints += mvs.map(x(TorV.Track(cid, 0), _)).sumAll <= ub
+        constraints += mvs.map(x(TorV.Track(cid, 0), _)).sumAll >= lb
 
       val es = (for (t, i) <- topGate.zipWithIndex; v <- t.toVertices.iterator
       yield TorV.Track(t.fromCluster, i) -> TorV.Vertex(v))
@@ -94,12 +94,82 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
 
     val obj = crossingVars.toSeq.sumAll
 
-    os.write.over(os.pwd / "debug.lp", LPFormat(crossingVars.toSeq.sumAll, constraints.toSeq))
-
-    ORTools.solveMilp(obj, constraints.toSeq, use = solver, settings = settings).map(mkEmbedding)
+    ORTools
+      .solveMilp(obj, constraints.toSeq, use = solver, settings = settings)
+      .map(s => s.objective -> mkEmbedding(s.solution))
   end solveMilp
 
-  private def mkEmbedding(sol: ORTools.MilpSolution) =
+  def solveSat(settings: ORTools.Settings = ORTools.defaults) =
+    def x(u: TorV, v: TorV) = variable.bin(s"x${u.show}_${v.show}")
+    def y(u: TorV, v: TorV, s: TorV, t: TorV) =
+      variable.bin(s"y${u.show}_${v.show}_${s.show}_${t.show}")
+
+    val frags = collection.mutable.ArrayBuffer.empty[SatExpr.InSatModel]
+    val ys = collection.mutable.ArrayBuffer.empty[SatExpr.Literal]
+
+    var topGate: Seq[Track] = Nil
+    for (cid, btmGate) <- (0 until g.numberOfClusters) zip (tracks :+ Nil) do
+      val tvs = topGate.zipWithIndex.map((t, i) => TorV.Track(t.fromCluster, i))
+      val mvs = g.verticesInCluster(cid).map(TorV.Vertex(_))
+      val bvs = btmGate.zipWithIndex.map((t, i) => TorV.Track(t.fromCluster, i))
+
+      for
+        u <- tvs ++ mvs ++ bvs
+        v <- tvs ++ mvs ++ bvs if v != u
+      do frags += x(u, v) ^ x(v, u)
+
+      for
+        u <- tvs ++ mvs ++ bvs
+        v <- tvs ++ mvs ++ bvs if v != u
+        w <- tvs ++ mvs ++ bvs if w != u && w != v
+      do frags += !x(u, v) | !x(v, w) | x(u, w)
+
+      for
+        u <- tvs
+        v <- mvs ++ bvs
+      do frags += x(u, v)
+
+      for
+        u <- mvs
+        v <- bvs
+        w <- bvs if v != w
+      do frags += !x(v, u) ^ x(w, u)
+
+      if balance && cid != 0 && cid != tracks.length then
+        val (lb, ub) = mvs.length / 2 -> (mvs.length + 1) / 2
+        frags += mvs.map(x(TorV.Track(cid, 0), _)).sumAll <= ub
+        frags += mvs.map(x(TorV.Track(cid, 0), _)).sumAll >= lb
+
+      val es = (for (t, i) <- topGate.zipWithIndex; v <- t.toVertices.iterator
+      yield TorV.Track(t.fromCluster, i) -> TorV.Vertex(v))
+        ++ (for e <- g.edgesInCluster(cid) yield TorV.Vertex(e.from) -> TorV.Vertex(e.to))
+        ++ (for (b, i) <- btmGate.zipWithIndex; v <- b.fromVertices.iterator
+        yield TorV.Vertex(v) -> TorV.Track(b.fromCluster, i))
+
+      for
+        ((u, v), i) <- es.zipWithIndex
+        (s, t) <- es.drop(i + 1) if u != s && u != t && v != s && v != t
+      do
+        ys += y(u, v, s, t)
+        frags += y(u, v, s, t) | !x(u, s) | !x(s, v) | !x(v, t)
+        frags += y(u, v, s, t) | !x(s, u) | !x(u, t) | !x(t, v)
+        frags += y(u, v, s, t) | !x(u, t) | !x(t, v) | !x(v, s)
+        frags += y(u, v, s, t) | !x(t, u) | !x(u, s) | !x(s, v)
+        frags += y(u, v, s, t) | !x(v, s) | !x(s, u) | !x(u, t)
+        frags += y(u, v, s, t) | !x(s, v) | !x(v, t) | !x(t, u)
+        frags += y(u, v, s, t) | !x(v, t) | !x(t, u) | !x(u, s)
+        frags += y(u, v, s, t) | !x(t, v) | !x(v, s) | !x(s, u)
+      end for
+
+      topGate = btmGate
+    end for
+
+    ORTools
+      .solveSat(frags.toSeq, Some(ys.toSeq.sumAll), maximize = false, settings)
+      .map(sol => sol.objective -> mkEmbedding(sol.allVars.toMap))
+  end solveSat
+
+  private def mkEmbedding(sol: Map[String, Double]) =
     val buckets = collection.mutable.ArrayBuffer.empty[(IndexedSeq[Int], IndexedSeq[Int])]
     val tracksSorted = collection.mutable.ArrayBuffer.empty[IndexedSeq[Track]]
 
@@ -126,5 +196,4 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
       case (topL, topR) +: inter :+ (botL, botR) =>
         ChainEmbedding(g, topR ++ topL, botL ++ botR, inter, tracksSorted.toIndexedSeq)
   end mkEmbedding
-
 end Crossings

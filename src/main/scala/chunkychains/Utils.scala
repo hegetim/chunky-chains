@@ -21,6 +21,19 @@ def binSearch[T](from: Int, to: Int)(runMin: (i: Int) => Option[T]): (Int, Optio
   l -> res
 end binSearch
 
+def binSearchMax[T](from: Int, to: Int)(runMax: (i: Int) => Option[T]): (Int, Option[T]) =
+  var (l, r) = from -> to
+  var res = Option.empty[T]
+  while l <= r do
+    val m = l + (r - l + 1) / 2
+    val next = runMax(m)
+    if next.isDefined then
+      l = m + 1
+      res = next
+    else r = m - 1
+  r -> res
+end binSearchMax
+
 enum LR derives Ordering { case Left, Right }
 
 def timeIt[R](run: => R): (R, Double) =

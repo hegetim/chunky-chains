@@ -55,8 +55,11 @@ object BucketIntegrity:
       model.addLessOrEqual(sum(Array(term(to, 1), term(from, -1))), 1).onlyEnforceIf(z)
 
     model.maximize(sum(g.edges.map(e => bools(s"z_${e.from}_${e.to}")).toArray))
-    val solver = ORTools.solveCpSat(model)
-    println(s"[INFO] CPSAT solution: ${solver.map(_.objectiveValue())} edges preserved")
+    val solver = new sat.CpSolver()
+    solver.getParameters.setLogSearchProgress(true)
+    solver.getParameters.setLogToStdout(true)
+    val status = solver.solve(model)
+    println(s"[INFO] $status CPSAT solution: ${solver.objectiveValue()} edges preserved")
   end cpsat
 
 end BucketIntegrity

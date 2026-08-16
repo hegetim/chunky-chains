@@ -1,5 +1,7 @@
 package chunkychains.optimize
 
+import scala.annotation.targetName
+
 object variable:
   def cont(id: String): BaseWord[Double] { type Out = LinearExpr } = new BaseWord[Double]:
     type Out = LinearExpr
@@ -19,7 +21,15 @@ object variable:
     infix def atLeast(lower: Int) =
       LinearExpr(id, isInt = true, lower.toDouble, Double.PositiveInfinity)
 
-  def bin(id: String) = ???
+  def bin(id: String) = SatExpr.Literal(id, negated = false)
+
+  def satInt(id: String): BaseWord[Int] { type Out = SatExpr.IntExpr } = new BaseWord[Int]:
+    type Out = SatExpr.IntExpr
+    private[variable] val _id: String = id
+    infix def between(lower: Int) = new BetweenWord[SatExpr.IntExpr, Int]:
+      infix def and(upper: Int) = SatExpr.IntExpr.Var(id, lower, upper)
+    infix def atMost(upper: Int) = SatExpr.IntExpr.Var(id, Int.MinValue, upper)
+    infix def atLeast(lower: Int) = SatExpr.IntExpr.Var(id, lower, Int.MaxValue)
 
   sealed trait BaseWord[N]:
     type Out
@@ -40,29 +50,72 @@ object variable:
         LinearExpr(word._id, isInt = true, Double.NegativeInfinity, Double.PositiveInfinity)
 end variable
 
+object SatSyntax:
+  import SatExpr.*
+
+  def atLeastOne(l: Literal, ls: Literal*) = AtLeastOne(l, ls.toList)
+  def atMostOne(l: Literal, ls: Literal*) = AtMostOne(l, ls.toList)
+  def exactlyOne(l: Literal, ls: Literal*) = ExactlyOne(l, ls.toList)
+
+  def sum(l: Literal, ls: Literal*) = Sum(1 -> l, ls.toList.map(1 -> _))
+
+  def hintBuilder = SatHintBuilder()
+end SatSyntax
+
 enum OptimizationResult[T]:
   case Optimal(t: T)
-  case Feasible(t: T)
+  case Feasible(t: T, bestBound: Double)
   case Error(msg: String)
 
   def fold[R](err: String => R)(f: T => R): R = this match
     case Optimal(solution) => f(solution)
-    case Feasible(best)    => f(best)
+    case Feasible(best, _) => f(best)
     case Error(msg)        => err(msg)
 
   def map[R](f: T => R): OptimizationResult[R] = this match
-    case Optimal(solution) => Optimal(f(solution))
-    case Feasible(best)    => Feasible(f(best))
-    case Error(msg)        => Error[R](msg)
+    case Optimal(solution)     => Optimal(f(solution))
+    case Feasible(best, bound) => Feasible(f(best), bound)
+    case Error(msg)            => Error[R](msg)
 
   def asOption = this match
     case Optimal(solution) => Some(solution)
-    case Feasible(best)    => Some(best)
+    case Feasible(best, _) => Some(best)
     case Error(_)          => None
 
   def getOrElseError = this match
-    case Optimal(t)  => t
-    case Feasible(t) => t
-    case Error(msg)  => sys.error(msg)
+    case Optimal(t)     => t
+    case Feasible(t, _) => t
+    case Error(msg)     => sys.error(msg)
+
+  def status = this match
+    case Optimal(_)     => "OPTIMAL"
+    case Feasible(_, _) => "FEASIBLE"
+    case Error(msg)     => s"ERROR: $msg"
 
 end OptimizationResult
+
+class SatHintBuilder():
+  private val buffer = collection.mutable.HashMap.empty[String, Int]
+
+  def update(ex: SatExpr.IntExpr, i: Int) = ex match
+    case SatExpr.IntExpr.Const(_) =>
+      println(s"[WARN] hint for const $ex (hint = $i)")
+      this
+    case SatExpr.IntExpr.Var(id, lb, ub) =>
+      if lb > i || i > ub then println(s"[WARN] hint out of bounds for $ex (hint = $i)")
+      buffer += id -> i
+      this
+
+  def update(ex: SatExpr.Literal, bool: Boolean) =
+    buffer += ex.id -> (if ex.negated ^ bool then 1 else 0)
+    this
+
+  @targetName("addInt") def +=(tup: (SatExpr.IntExpr, Int)) = this(tup._1) = tup._2
+  @targetName("addInts")
+  def ++=(ts: Seq[(SatExpr.IntExpr, Int)]) = for (ex, i) <- ts do this(ex) = i
+  @targetName("addBool") def +=(tup: (SatExpr.Literal, Boolean)) = this(tup._1) = tup._2
+  @targetName("addBool")
+  def ++=(ts: Seq[(SatExpr.Literal, Boolean)]) = for (ex, b) <- ts do this(ex) = b
+
+  def mk = buffer.toMap
+end SatHintBuilder
