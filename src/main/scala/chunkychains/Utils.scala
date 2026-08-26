@@ -1,7 +1,9 @@
 package chunkychains
 
-given scala.util.CommandLineParser.FromString[os.Path] = (s: String) =>
-  os.FilePath(s) match
+given scala.util.CommandLineParser.FromString[os.Path] = PathUtils.parse(_)
+
+object PathUtils:
+  def parse(s: String) = os.FilePath(s) match
     case path: os.RelPath => os.pwd / path
     case path: os.SubPath => os.pwd / path
     case path: os.Path    => path

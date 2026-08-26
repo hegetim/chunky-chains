@@ -473,7 +473,7 @@ object Drawing:
       gateAngle = Math.PI / 3,
       edgeGap = 10,
       nodeGap = 4,
-      clusterGap = 20,
+      clusterGap = 10,
       useSafeGeo = true,
       useConfluentEdges = false,
       labelDisplacement = 4,

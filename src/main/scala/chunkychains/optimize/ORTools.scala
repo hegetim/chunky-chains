@@ -5,6 +5,7 @@ import com.google.ortools.sat
 import concurrent.duration.Duration
 
 import annotation.tailrec
+import chunkychains.PathUtils
 
 object ORTools:
   enum MilpSolver:
@@ -227,9 +228,10 @@ object ORTools:
 
   object LogFile:
     import java.nio.file.StandardOpenOption.*
+    val dest = PathUtils.parse(sys.env.getOrElse("CP_SAT_LOG", "./cp-sat.log"))
     val handle = java.io.BufferedWriter:
       java.io.OutputStreamWriter:
-        os.write.outputStream(os.pwd / "cp-sat.log", openOptions = Seq(CREATE, WRITE, APPEND))
+        os.write.outputStream(dest, openOptions = Seq(CREATE, WRITE, APPEND))
     def append(line: String) =
       handle.write(line)
       handle.newLine()

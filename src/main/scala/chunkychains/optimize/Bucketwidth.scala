@@ -132,7 +132,7 @@ object Bucketwidth:
     yield GurobiSolution.xVars2cg(g, res.allVars)
   end maxSat
 
-  def maxInner(g: ClusterGraph, capacity: Int, settings: ORTools.Settings = ORTools.defaults) =
+  def maxInner(g: ClusterGraph, capacity: Int, dense: Boolean, settings: ORTools.Settings) =
     for cid <- 0 until g.numberOfClusters do
       val size = g.verticesInCluster(cid).length
       require(size <= capacity, s"overfull cluster: $cid (size $size)")
@@ -140,7 +140,9 @@ object Bucketwidth:
     def x(i: Int, v: Vertex) = variable.bin(s"x${i}_${v.id}")
     def y(i: Int, e: Edge) = variable.bin(s"y${i}_${e.from}_${e.to}")
 
-    val bound = (3 * g.numberOfVertices) / (2 * capacity)
+    val bound =
+      if dense then (g.numberOfVertices + capacity - 1) / capacity
+      else (3 * g.numberOfVertices) / (2 * capacity)
     val frags = collection.mutable.ArrayBuffer.empty[SatExpr.InSatModel]
     for v <- g.vertices do frags += (0 until bound).map(x(_, v)).exactlyOne
     for i <- 0 until bound do frags += g.vertices.map(x(i, _)).sumAll <= capacity
