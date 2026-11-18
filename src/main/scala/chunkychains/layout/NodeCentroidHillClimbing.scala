@@ -1,7 +1,7 @@
 package chunkychains
 package layout
 
-import core.SimpleGraph, SimpleGraph.*
+import core.{SimpleGraph, Subgraph}, SimpleGraph.*
 import collection.mutable
 
 class NodeCentroidHillClimbing(g: SimpleGraph):
@@ -130,6 +130,25 @@ class NodeCentroidHillClimbing(g: SimpleGraph):
     if dirty then refresh()
     bestBw
   end restoreIfBetter
+end NodeCentroidHillClimbing
+
+object NodeCentroidHillClimbing:
+  /** Run NCHC on each nontrivial component and append isolated vertices. */
+  def runDisconnected(g: SimpleGraph) =
+    if g.numberOfVertices == 0 then (bw = 0, order = IndexedSeq.empty[Int])
+    else
+      val order = mutable.ArrayBuffer.empty[Int]
+      val isolated = mutable.ArrayBuffer.empty[Int]
+      var bandwidth = 0
+      for component <- Subgraph.splitIntoComponents(g) do
+        val part = component.asGraph
+        if part.numberOfVertices == 1 then isolated += component.formerly(0)
+        else
+          val result = NodeCentroidHillClimbing(part).run()
+          bandwidth = bandwidth max result.bw
+          order ++= result.order.map(component.formerly)
+      (bw = bandwidth, order = (order ++ isolated).toIndexedSeq)
+  end runDisconnected
 end NodeCentroidHillClimbing
 
 @main def testNchc =

@@ -21,7 +21,9 @@ class GraphInspectionSpec extends AnyFlatSpec with Matchers:
     report.issues.exists(_.code == code)
 
   "Graph inspection" should "report graph and attribute coverage" in:
-    val report = inspect("graph { 0 [label=\"a\", node_color=\"red\"]; 1 [label=\"b\"]; 0 -- 1 [edge_color=\"blue\"]; }")
+    val report = inspect(
+      "graph { 0 [label=\"a\", node_color=\"red\"]; 1 [label=\"b\"]; 0 -- 1 [edge_color=\"blue\"]; }"
+    )
     val facts = report.facts.get
     report.valid shouldBe true
     report.issues shouldBe empty
@@ -76,3 +78,4 @@ class GraphInspectionSpec extends AnyFlatSpec with Matchers:
     val dir = os.temp.dir(prefix = "chunky-inspect-")
     try GraphInspection.inspect(dir / "missing.gv").valid shouldBe false
     finally os.remove.all(dir)
+end GraphInspectionSpec

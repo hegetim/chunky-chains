@@ -90,7 +90,7 @@ object GurobiSolution:
 
   def xVars2cg(g: SimpleGraph, vars: Seq[(String, Double)]) =
     val clustering = Array.fill(g.numberOfVertices)(-1)
-    val bucketSizes = Array.fill(g.numberOfVertices)(0)
+    val bucketSizes = mutable.Map.empty[Int, Int].withDefaultValue(0)
     for (name, value) <- vars if value.toInt > 0 do
       name match
         case s"x${ii}_${vv}" =>
@@ -99,7 +99,7 @@ object GurobiSolution:
           clustering(v) = i
           bucketSizes(i) += 1
         case _ => // ignore other vars
-    val c = bucketSizes.max
+    val c = bucketSizes.values.max
     (cg = ClusterGraph.fromBuckets(g, clustering.wrap), c = c)
   end xVars2cg
 

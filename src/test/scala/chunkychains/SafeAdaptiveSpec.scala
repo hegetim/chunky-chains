@@ -20,7 +20,9 @@ class SafeAdaptiveSpec extends AnyFlatSpec with Matchers:
     val arranged = Algos.arrangeHeur(g, capacity, "safe")
     arranged.numberOfVertices shouldBe g.numberOfVertices
     arranged.edges.toSet shouldBe g.edges.toSet
-    all((0 until arranged.numberOfClusters).map(arranged.verticesInCluster(_).size)) should be <= capacity
+    all(
+      (0 until arranged.numberOfClusters).map(arranged.verticesInCluster(_).size)
+    ) should be <= capacity
 
   "Safe adaptive ordering" should "handle a single isolated vertex" in:
     val singleton = graph(1)
@@ -44,11 +46,22 @@ class SafeAdaptiveSpec extends AnyFlatSpec with Matchers:
   "Component splitting" should "preserve the original IDs of singleton and larger components" in:
     val split = Subgraph.splitIntoComponents(graph(3, 0 -> 1))
     split.map(_.asGraph.numberOfVertices).sorted shouldBe Seq(1, 2)
-    split.flatMap(s => (0 until s.asGraph.numberOfVertices).map(s.formerly)).sorted shouldBe Seq(0, 1, 2)
+    split.flatMap(s => (0 until s.asGraph.numberOfVertices).map(s.formerly)).sorted shouldBe Seq(
+      0,
+      1,
+      2
+    )
 
   "Empty graph checks" should "reject empty inputs at the relevant boundaries" in:
     val empty = graph(0)
     intercept[RuntimeException](empty.assertNonEmpty).getMessage shouldBe "graph is empty"
-    intercept[RuntimeException](Subgraph.splitIntoComponents(empty)).getMessage shouldBe "graph is empty"
-    intercept[RuntimeException](Adaptive.safeStartNCHC(empty, 1, 42)).getMessage shouldBe "graph is empty"
-    intercept[RuntimeException](Algos.arrangeHeur(empty, 1, "safe")).getMessage shouldBe "graph is empty"
+    intercept[RuntimeException](
+      Subgraph.splitIntoComponents(empty)
+    ).getMessage shouldBe "graph is empty"
+    intercept[RuntimeException](
+      Adaptive.safeStartNCHC(empty, 1, 42)
+    ).getMessage shouldBe "graph is empty"
+    intercept[RuntimeException](
+      Algos.arrangeHeur(empty, 1, "safe")
+    ).getMessage shouldBe "graph is empty"
+end SafeAdaptiveSpec

@@ -68,7 +68,7 @@ class Adaptive private[Adaptive] (
 
   def safeStart(): IndexedSeq[Int] =
     Subgraph.splitIntoComponents(graph) match
-      case Seq()    => sys.error("a graph must have at least one component")
+      case Seq() => sys.error("a graph must have at least one component")
       case Seq(one) if one.asGraph.numberOfVertices == 1 => IndexedSeq(one.formerly(0))
       case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
       case more     =>

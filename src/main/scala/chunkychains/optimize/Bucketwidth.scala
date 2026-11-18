@@ -12,9 +12,12 @@ object Bucketwidth:
   def milp(
       g: SimpleGraph,
       settings: ORTools.Settings = ORTools.defaults,
-      solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`
-  ) =
-    val heur = layout.NodeCentroidHillClimbing(g).run()
+      solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`,
+      writeModels: Boolean = true
+  ): OptimizationResult[(cg: ClusterGraph, c: Int)] =
+    g.assertNonEmpty
+    if g.numberOfEdges == 0 then return OptimizationResult.Optimal(edgelessArrangement(g))
+    val heur = layout.NodeCentroidHillClimbing.runDisconnected(g)
     val cMin = g.vertices.map(_.degree).max / 3 + 1
     val bound = (3 * g.numberOfVertices) / (2 * cMin)
     val capacity = variable.int("c") between cMin and cMax(g, heur.bw)
@@ -53,7 +56,7 @@ object Bucketwidth:
               )
           l ++ m ++ r
 
-    os.write.over(os.pwd / "bucketwidth.lp", LPFormat(capacity, b1 ++ b2 ++ yv))
+    if writeModels then os.write.over(os.pwd / "bucketwidth.lp", LPFormat(capacity, b1 ++ b2 ++ yv))
     os.write.over(os.pwd / "bucketwidth2.lp", LPFormat(capacity, b1 ++ b2 ++ yv ++ extra))
 
     val ms = mipStart(g, heur.order, heur.bw, bound)
@@ -61,6 +64,9 @@ object Bucketwidth:
       .solveMilp(capacity, b1 ++ b2 ++ yv, settings = settings, use = solver, hints = ms)
       .map(res => GurobiSolution.xVars2cg(g, res.solution.toSeq))
   end milp
+
+  private def edgelessArrangement(g: SimpleGraph) =
+    (cg = ClusterGraph(g, (0 until g.numberOfVertices).toIndexedSeq), c = 1)
 
   private def cMax(g: SimpleGraph, bw: Int) =
     (g.numberOfVertices + 1) / 2 `min` bw
@@ -77,11 +83,17 @@ object Bucketwidth:
     (xHints :+ ("c" -> bw.toDouble)).toMap
   end mipStart
 
-  def binSearchSat(g: SimpleGraph, settings: ORTools.Settings = ORTools.defaults) =
+  def binSearchSat(
+      g: SimpleGraph,
+      settings: ORTools.Settings = ORTools.defaults
+  ): Option[(cg: ClusterGraph, c: Int)] =
+    g.assertNonEmpty
+    if g.numberOfEdges == 0 then return Some(edgelessArrangement(g))
     def x(i: Int, v: Vertex) = variable.bin(s"x${i}_${v.id}")
 
     val cMin = g.vertices.map(_.degree).max / 3 + 1
-    val cMax = (g.numberOfVertices + 1) / 2 `min` layout.NodeCentroidHillClimbing(g).run().bw
+    val cMax =
+      (g.numberOfVertices + 1) / 2 `min` layout.NodeCentroidHillClimbing.runDisconnected(g).bw
 
     println(s"[INFO] bin search between $cMin and $cMax")
 
@@ -103,10 +115,15 @@ object Bucketwidth:
     result
   end binSearchSat
 
-  def maxSat(g: SimpleGraph, settings: ORTools.Settings = ORTools.defaults) =
+  def maxSat(
+      g: SimpleGraph,
+      settings: ORTools.Settings = ORTools.defaults
+  ): OptimizationResult[(cg: ClusterGraph, c: Int)] =
+    g.assertNonEmpty
+    if g.numberOfEdges == 0 then return OptimizationResult.Optimal(edgelessArrangement(g))
     def x(i: Int, v: Vertex) = variable.bin(s"x${i}_${v.id}")
 
-    val heur = layout.NodeCentroidHillClimbing(g).run()
+    val heur = layout.NodeCentroidHillClimbing.runDisconnected(g)
     val cMin = g.vertices.map(_.degree).max / 3 + 1
     val cMax = (g.numberOfVertices + 1) / 2 `min` heur.bw
 
