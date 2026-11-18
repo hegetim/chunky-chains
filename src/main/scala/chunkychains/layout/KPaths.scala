@@ -1,6 +1,7 @@
 package chunkychains
 package layout
 
+import io.GraphIO
 import core.SimpleGraph
 import collection.mutable
 

@@ -13,11 +13,12 @@ case class SimpleGraph private (vertices: IndexedSeq[Vertex]):
   lazy val isDisconnected = breadthFirstSearch(this, 0).size != numberOfVertices
   lazy val isDirected = vertices.exists(v => v.neighbors.exists(!this(_).neighbors.contains(v.id)))
 
+  def assertNonEmpty = if numberOfVertices == 0 then sys.error("graph is empty")
   def assertNoIsolatedVertices =
     if hasIsolatedVertices then sys.error(s"isolated vertex: ${vertices.find(_.neighbors.isEmpty)}")
   def assertNoMultiEdges = if hasMultiEdges then sys.error("multi edges")
   def assertConnected =
-    if hasIsolatedVertices || isDisconnected then sys.error("graph disconnected")
+    if isDisconnected then sys.error("graph disconnected")
   def assertUndirected = if isDirected then
     val culprit = vertices.flatMap: v =>
       v.neighbors.find(!this(_).neighbors.contains(v.id)).map(u => s"$v -> ${this(u)}")
@@ -41,6 +42,7 @@ object SimpleGraph:
       attrs += attrLabel -> attrValue
     def +=(tup: (String, String)) = attrs += tup
     def foreach[U](f: (String, String) => U) = attrs.foreach(f.tupled)
+    def get(key: String): Option[String] = attrs.get(key)
 
     def label = attrs.get("label").getOrElse("")
     def tpe = attrs.get("type").getOrElse("")
@@ -114,7 +116,7 @@ object SimpleGraph:
   def bandwidth(g: SimpleGraph, order: IndexedSeq[Int]) =
     val f = (0 until g.numberOfVertices).toArray
     for (v, i) <- order.zipWithIndex do f(v) = i
-    g.edges.map(e => (f(e.from) - f(e.to)).abs).max
+    g.edges.map(e => (f(e.from) - f(e.to)).abs).maxOption.getOrElse(0)
 
   def bipartition(g: SimpleGraph) =
     val (partA, partB) = (mutable.BitSet.empty, mutable.BitSet.empty)

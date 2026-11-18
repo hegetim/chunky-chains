@@ -1,6 +1,7 @@
 package chunkychains
 package layout
 
+import io.GraphIO
 import util.Random
 import concurrent.duration.Duration
 import collection.mutable

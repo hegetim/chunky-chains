@@ -1,6 +1,7 @@
-package chunkychains
+package chunkychains.io
 
-import core.{SimpleGraph, ClusterGraph}, SimpleGraph.*
+import chunkychains.wrap
+import chunkychains.core.{SimpleGraph, ClusterGraph}, SimpleGraph.*
 
 import org.jgrapht.graph as J, org.jgrapht.nio as io
 

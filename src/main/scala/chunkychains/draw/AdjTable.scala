@@ -1,6 +1,7 @@
 package chunkychains
 package draw
 
+import io.GraphIO
 import core.SimpleGraph
 import layout.NodeCentroidHillClimbing
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tim Hegemann <hegemann@informatik.uni-wuerzburg.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package chunkychains.core
 
 import SimpleGraph.{breadthFirstSearch, Edge, GraphBuffer}
@@ -56,6 +59,7 @@ object Subgraph:
   end fromEdges
 
   def splitIntoComponents(g: SimpleGraph) =
+    g.assertNonEmpty
     val first = breadthFirstSearch(g, 0)
     if first.size == g.numberOfVertices then
       Seq(Subgraph(g, (0 until g.numberOfVertices).toArray, allowDisconnected = false))

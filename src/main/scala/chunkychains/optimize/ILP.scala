@@ -1,6 +1,8 @@
 package chunkychains
 package optimize
 
+import io.GraphIO
+
 import collection.{BitSet, mutable}
 import core.{ClusterGraph, SimpleGraph}, SimpleGraph.*, ILP.*
 

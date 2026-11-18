@@ -1,5 +1,6 @@
 package chunkychains
 
+import io.GraphIO
 import core.{ClusterGraph, SimpleGraph}
 import layout.*
 import draw.{Drawing, PearlChainStyles, SvgUtils}
@@ -10,6 +11,7 @@ private val seed = 0x99c0ffee
 
 object Algos:
   def arrangeHeur(simpleGraph: SimpleGraph, c: Int, mode: String) =
+    simpleGraph.assertNonEmpty
     val order = mode match
       case "bfs"   => OrderedCC.bfsOrder(simpleGraph)
       case "pca"   => OrderedCC.pcaOrder(simpleGraph)
@@ -63,6 +65,7 @@ private val withTimeLimit = ORTools.defaults.copy(
 )
 
 @main def pipeline(path: os.Path, out: os.Path) =
+  println(s"Next instance: ${path.baseName}")
   val (in, iotime) = timed(GraphIO.readGv(path))
   val ((cg0, c), bwtime) = timed(Bucketwidth.binSearchSat(in.simpleGraph, withTimeLimit).get)
   val m0 = cg0.edgeRating.inter
@@ -76,9 +79,10 @@ private val withTimeLimit = ORTools.defaults.copy(
     Bucketwidth.maxInner(cg2, c, dense = false, withTimeLimit).asOption.map(_.cg)
   val m3 = cg3.fold(-1)(_.edgeRating.inter)
   val cg = cg3.filter(_.edgeRating.inter <= m2).getOrElse(cg2)
-  val (tracks, trtime) = timed(ConfluentLayout.mkTracks(cg))
+  // val (tracks, trtime) = timed(ConfluentLayout.mkTracks(cg))
   val (((crx, emb), crxBound), cxtime) = timed:
-    Crossings(cg2, tracks, balance = true).solveSat(withTimeLimit) match
+    Crossings(cg, ConfluentLayout.pseudoTracks(cg), balance = false)
+      .solveSat(withTimeLimit.copy(timeLimit = Duration("30m"))) match
       case OptimizationResult.Optimal(t)     => t -> t._1
       case OptimizationResult.Feasible(t, b) => t -> b
       case OptimizationResult.Error(msg)     => sys.error(msg)
@@ -92,10 +96,15 @@ private val withTimeLimit = ORTools.defaults.copy(
   val (_, oitime) = timed:
     os.write.over(out, s"<!doctype html>\n${SvgUtils.wrapHtml(svg, out.baseName)}")
   val (n, m) = in.simpleGraph.numberOfVertices -> in.simpleGraph.numberOfEdges
+  // println:
+  //   "####;filename;n;m;bw;m0;m1;m2;m3;#tracks;#crx;crx_bnd;t_read;t_bw;t_occ;t_ic;t_inn;t_tr;t_cx;t_svg;t_write"
+  // println:
+  //   s">>>>;${path.baseName};$n;$m;$c;$m0;$m1;$m2;$m3;${tracks.map(_.size).sum};${crx.toInt};${crxBound};$iotime;$bwtime;$occtime;$ictime;$inntime;$trtime;$cxtime;$drawtime;$oitime"
+
   println:
-    "####;filename;n;m;bw;m0;m1;m2;m3;#tracks;#crx;crx_bnd;t_read;t_bw;t_occ;t_ic;t_inn;t_tr;t_cx;t_svg;t_write"
+    "####;filename;n;m;bw;m0;m1;m2;m3;#crx;crx_bnd;t_read;t_bw;t_occ;t_ic;t_inn;t_cx;t_svg;t_write"
   println:
-    s">>>>;${path.baseName};$n;$m;$c;$m0;$m1;$m2;$m3;${tracks.map(_.size).sum};${crx.toInt};${crxBound};$iotime;$bwtime;$occtime;$ictime;$inntime;$trtime;$cxtime;$drawtime;$oitime"
+    s">>>>;${path.baseName};$n;$m;$c;$m0;$m1;$m2;$m3;${crx.toInt};${crxBound};$iotime;$bwtime;$occtime;$ictime;$inntime;$cxtime;$drawtime;$oitime"
 end pipeline
 
 @main def orderedBucketIntegrity(mode: String, path: os.Path, c: Int, out: os.Path) =

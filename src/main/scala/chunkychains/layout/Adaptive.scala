@@ -69,6 +69,7 @@ class Adaptive private[Adaptive] (
   def safeStart(): IndexedSeq[Int] =
     Subgraph.splitIntoComponents(graph) match
       case Seq()    => sys.error("a graph must have at least one component")
+      case Seq(one) if one.asGraph.numberOfVertices == 1 => IndexedSeq(one.formerly(0))
       case Seq(one) => rec(one.asGraph, util.Random(seed).nextLong()).ccOrder()
       case more     =>
         val rnd = util.Random(seed)
@@ -91,6 +92,7 @@ object Adaptive:
     Adaptive(graph, nchc.coloring, bw, c, seed, useNCHC(_, c, _))
 
   def safeStartNCHC(graph: SimpleGraph, c: Int, seed: Long): Adaptive =
+    graph.assertNonEmpty
     val pseudoOrder = 0 until graph.numberOfVertices
     val bw = SimpleGraph.bandwidth(graph, pseudoOrder)
     Adaptive(graph, pseudoOrder, bw, c, seed, useNCHC(_, c, _))

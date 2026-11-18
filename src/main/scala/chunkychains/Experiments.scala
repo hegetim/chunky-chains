@@ -1,5 +1,6 @@
 package chunkychains
 
+import io.GraphIO
 import core.SimpleGraph
 import layout.*
 import MatrixTools.largestEntry

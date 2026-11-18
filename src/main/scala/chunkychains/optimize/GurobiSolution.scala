@@ -1,6 +1,7 @@
 package chunkychains
 package optimize
 
+import io.GraphIO
 import core.{SimpleGraph, ClusterGraph}
 
 import upickle.default.*
