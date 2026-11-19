@@ -57,7 +57,7 @@ object ClusterGraph:
 
   def stripLongEdges(g: ClusterGraph) =
     if g.hasLongEdges then
-      val buf = GraphBuffer.empty
+      val buf = GraphBuffer.reserve(g.numberOfVertices)
       val edges = mutable.ArrayBuffer.empty[Edge]
       for e @ Edge(u, v) <- g.edges do
         if (g.cluster(u) - g.cluster(v)).abs < 2 then buf += e

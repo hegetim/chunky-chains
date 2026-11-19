@@ -62,34 +62,46 @@ object SatSyntax:
   def hintBuilder = SatHintBuilder()
 end SatSyntax
 
-enum OptimizationResult[T]:
+enum OptimizationResult[+T]:
   case Optimal(t: T)
   case Feasible(t: T, bestBound: Double)
+  case Infeasible
+  case Unknown
   case Error(msg: String)
 
   def fold[R](err: String => R)(f: T => R): R = this match
     case Optimal(solution) => f(solution)
     case Feasible(best, _) => f(best)
+    case Infeasible        => err("INFEASIBLE")
+    case Unknown           => err("UNKNOWN")
     case Error(msg)        => err(msg)
 
   def map[R](f: T => R): OptimizationResult[R] = this match
     case Optimal(solution)     => Optimal(f(solution))
     case Feasible(best, bound) => Feasible(f(best), bound)
+    case Infeasible            => Infeasible
+    case Unknown               => Unknown
     case Error(msg)            => Error[R](msg)
 
   def asOption = this match
     case Optimal(solution) => Some(solution)
     case Feasible(best, _) => Some(best)
+    case Infeasible        => None
+    case Unknown           => None
     case Error(_)          => None
 
   def getOrElseError = this match
     case Optimal(t)     => t
     case Feasible(t, _) => t
+    case Infeasible     => sys.error("INFEASIBLE")
+    case Unknown        => sys.error("UNKNOWN")
     case Error(msg)     => sys.error(msg)
 
   def status = this match
     case Optimal(_)     => "OPTIMAL"
     case Feasible(_, _) => "FEASIBLE"
+    case Infeasible     => "INFEASIBLE"
+    case Unknown        => "UNKNOWN"
     case Error(msg)     => s"ERROR: $msg"
 
 end OptimizationResult

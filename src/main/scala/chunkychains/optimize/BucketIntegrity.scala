@@ -1,7 +1,7 @@
 package chunkychains
 package optimize
 
-import core.SimpleGraph, SimpleGraph.{Vertex, Edge}
+import core.{ClusterGraph, SimpleGraph}, SimpleGraph.{Vertex, Edge}
 import com.google.ortools.sat as or
 
 object BucketIntegrity:
@@ -28,13 +28,40 @@ object BucketIntegrity:
       .map(res => GurobiSolution.xVars2cg(g, res.solution.toSeq).cg)
   end milp
 
-  def sat(g: SimpleGraph, capacity: Int, dense: Boolean, settings: ORTools.Settings) =
+  def bucketBound(n: Int, capacity: Int, dense: Boolean): Int =
+    if dense || n <= 2 * capacity then (n + capacity - 1) / capacity
+    else (3 * n) / (2 * capacity)
+
+  /** Trivial optimum for edgeless graphs or capacities allowing at most two buckets. */
+  def trivialArrangement(g: SimpleGraph, capacity: Int): Option[ClusterGraph] =
+    g.assertNonEmpty
+    require(capacity > 0, "capacity must be positive")
+    Option.when(g.numberOfEdges == 0 || 2 * capacity >= g.numberOfVertices):
+      ClusterGraph(g, (0 until g.numberOfVertices).map(_ / capacity))
+
+  def validSatHint(g: SimpleGraph, capacity: Int, dense: Boolean, cg: ClusterGraph): Boolean =
+    val bound = bucketBound(g.numberOfVertices, capacity, dense)
+    cg.asSimple == g && cg.mapping.size == g.numberOfVertices &&
+    cg.mapping.forall(i => i >= 0 && i < bound) &&
+    (0 until cg.numberOfClusters).forall(i => cg.verticesInCluster(i).size <= capacity)
+
+  def sat(
+      g: SimpleGraph,
+      capacity: Int,
+      dense: Boolean,
+      settings: ORTools.Settings,
+      initial: Option[ClusterGraph] = None
+  ): OptimizationResult[ClusterGraph] =
+    g.assertNonEmpty
+    require(capacity > 0, "capacity must be positive")
+    trivialArrangement(g, capacity) match
+      case Some(cg) => return OptimizationResult.Optimal(cg)
+      case None     => ()
+
     def x(i: Int, v: Vertex) = variable.bin(s"x${i}_${v.id}")
     def y(j: Int, e: Edge) = variable.bin(s"y${j}_${e.from}_${e.to}")
 
-    val bound =
-      if dense then (g.numberOfVertices + capacity - 1) / capacity
-      else (3 * g.numberOfVertices) / (2 * capacity)
+    val bound = bucketBound(g.numberOfVertices, capacity, dense)
     val frags = collection.mutable.ArrayBuffer.empty[SatExpr.InSatModel]
     for v <- g.vertices do frags += (0 until bound).map(x(_, v)).exactlyOne
     for i <- 0 until bound do frags += g.vertices.map(x(i, _)).sumAll <= capacity
@@ -46,8 +73,14 @@ object BucketIntegrity:
       frags += !y(bound - 1, e) | x(bound - 2, g(e.to)) | x(bound - 1, g(e.to))
     val obj = (for e <- g.edges; i <- 0 until bound yield y(i, e)).sumAll
 
+    val hints = SatSyntax.hintBuilder
+    for cg <- initial if validSatHint(g, capacity, dense, cg) do
+      for v <- g.vertices; i <- 0 until bound do hints(x(i, v)) = cg.cluster(v.id) == i
+      for e <- g.edges; i <- 0 until bound do
+        hints(y(i, e)) = cg.cluster(e.from) == i && cg.isShortEdge(e)
+
     ORTools
-      .solveSat(frags.toSeq, Some(obj), maximize = true, settings)
+      .solveSat(frags.toSeq, Some(obj), maximize = true, settings, hints.mk)
       .map(res => GurobiSolution.xVars2cg(g, res.allVars).cg)
   end sat
 

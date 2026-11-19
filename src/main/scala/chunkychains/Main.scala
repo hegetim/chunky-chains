@@ -85,6 +85,8 @@ private val withTimeLimit = ORTools.defaults.copy(
       .solveSat(withTimeLimit.copy(timeLimit = Duration("30m"))) match
       case OptimizationResult.Optimal(t)     => t -> t._1
       case OptimizationResult.Feasible(t, b) => t -> b
+      case OptimizationResult.Infeasible     => sys.error("INFEASIBLE")
+      case OptimizationResult.Unknown        => sys.error("UNKNOWN")
       case OptimizationResult.Error(msg)     => sys.error(msg)
   val (svg, drawtime) = timed:
     val draw = Drawing.withDefaults(
@@ -140,7 +142,9 @@ end pipeline
       case $ @ OptimizationResult.Feasible(t, bestBound) =>
         val (m, l) = (t.numberOfEdges, t.edgeRating.long)
         s"${$.status};$l;${(bestBound - m + l).toDouble / m}"
-      case $ @ OptimizationResult.Error(_) => s"${$.status};-1;NaN"
+      case $ @ OptimizationResult.Infeasible => s"${$.status};-1;NaN"
+      case $ @ OptimizationResult.Unknown    => s"${$.status};-1;NaN"
+      case $ @ OptimizationResult.Error(_)   => s"${$.status};-1;NaN"
     val time = (System.nanoTime() - start) / 1e9
     println(s"${path.baseName};$c;$res;$time")
   end for
@@ -164,6 +168,12 @@ end bucketIntegrityExperiment
     case OptimizationResult.Feasible(res @ (_, c), bnd) =>
       println(s">>>> '${path.baseName}' TIME_LIMIT c=$c bnd=$bnd")
       Some(res)
+    case OptimizationResult.Infeasible =>
+      println(s">>>> '${path.baseName}' INFEASIBLE")
+      None
+    case OptimizationResult.Unknown =>
+      println(s">>>> '${path.baseName}' UNKNOWN")
+      None
     case OptimizationResult.Error(msg) =>
       println(s">>>> '${path.baseName}' ERROR $msg")
       None

@@ -49,7 +49,9 @@ object ORTools:
         OptimizationResult.Optimal(mkSolution(vars, solver))
       case lin.MPSolver.ResultStatus.FEASIBLE =>
         OptimizationResult.Feasible(mkSolution(vars, solver), solver.objective.bestBound)
-      case status => OptimizationResult.Error(status.toString)
+      case lin.MPSolver.ResultStatus.INFEASIBLE => OptimizationResult.Infeasible
+      case lin.MPSolver.ResultStatus.NOT_SOLVED => OptimizationResult.Unknown
+      case status                               => OptimizationResult.Error(status.toString)
     end match
   end solveMilp
 
@@ -160,7 +162,9 @@ object ORTools:
       case sat.CpSolverStatus.OPTIMAL  => OptimizationResult.Optimal(sol)
       case sat.CpSolverStatus.FEASIBLE =>
         OptimizationResult.Feasible(sol, solver.bestObjectiveBound)
-      case status => OptimizationResult.Error(status.toString())
+      case sat.CpSolverStatus.INFEASIBLE => OptimizationResult.Infeasible
+      case sat.CpSolverStatus.UNKNOWN    => OptimizationResult.Unknown
+      case status                        => OptimizationResult.Error(status.toString())
   end solveSat
 
   private def mkModel(

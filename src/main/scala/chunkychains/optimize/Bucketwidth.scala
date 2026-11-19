@@ -52,21 +52,59 @@ object Bucketwidth:
     (xHints :+ ("c" -> bw.toDouble)).toMap
   end mipStart
 
-  def binSearchSat(
+  /** Track proven bounds separately: an unknown result is not proof of infeasibility. */
+  private[chunkychains] def searchCapacities(
+      lower: Int,
+      upper: Int
+  )(
+      solve: Int => OptimizationResult[(cg: ClusterGraph, c: Int)]
+  )(
+      fallback: => (cg: ClusterGraph, c: Int)
+  ): OptimizationResult[(cg: ClusterGraph, c: Int)] =
+    var provenLower = lower
+    var unknownSeen = false
+    var failure: Option[String] = None
+    val (_, found) = binSearch(lower, upper): capacity =>
+      if failure.nonEmpty then None
+      else
+        solve(capacity) match
+          case OptimizationResult.Optimal(result)     => Some(result)
+          case OptimizationResult.Feasible(result, _) => Some(result)
+          case OptimizationResult.Infeasible          =>
+            provenLower = math.max(provenLower, capacity + 1)
+            None
+          case OptimizationResult.Unknown =>
+            unknownSeen = true
+            None
+          case OptimizationResult.Error(message) =>
+            failure = Some(message)
+            None
+    failure match
+      case Some(message) => OptimizationResult.Error(message)
+      case None          =>
+        val best = found.orElse(Option.when(unknownSeen)(fallback))
+        best match
+          case None => OptimizationResult.Error("No solution found at the proven upper bound")
+          case Some(result) if provenLower > result.c =>
+            OptimizationResult.Error("Infeasibility result contradicts the feasible upper bound")
+          case Some(result) if unknownSeen =>
+            OptimizationResult.Feasible(result, provenLower.toDouble)
+          case Some(result) => OptimizationResult.Optimal(result)
+    end match
+  end searchCapacities
+
+  /** Exact SAT search. A feasible result is retained if a solver call returns UNKNOWN. */
+  def solveBinSearchSat(
       g: SimpleGraph,
       settings: ORTools.Settings = ORTools.defaults
-  ): Option[(cg: ClusterGraph, c: Int)] =
+  ): OptimizationResult[(cg: ClusterGraph, c: Int)] =
     g.assertNonEmpty
-    if g.numberOfEdges == 0 then return Some(edgelessArrangement(g))
+    if g.numberOfEdges == 0 then return OptimizationResult.Optimal(edgelessArrangement(g))
     def x(i: Int, v: Vertex) = variable.bin(s"x${i}_${v.id}")
-
-    val cMin = g.vertices.map(_.degree).max / 3 + 1
-    val cMax =
-      (g.numberOfVertices + 1) / 2 `min` layout.NodeCentroidHillClimbing.runDisconnected(g).bw
-
-    println(s"[INFO] bin search between $cMin and $cMax")
-
-    val (_, result) = binSearch(cMin, cMax): capacity =>
+    val heuristic = layout.NodeCentroidHillClimbing.runDisconnected(g)
+    val upper = ((g.numberOfVertices + 1) / 2) min heuristic.bw
+    val lower = g.vertices.map(_.degree).max / 3 + 1
+    searchCapacities(lower, upper)(capacity =>
       val frags = collection.mutable.ArrayBuffer.empty[SatExpr.InSatModel]
       val bound = (3 * g.numberOfVertices) / (2 * capacity)
       for v <- g.vertices do frags += (0 until bound).map(x(_, v)).exactlyOne
@@ -76,13 +114,25 @@ object Bucketwidth:
           += !x(bound - 1, g(e.from)) | x(bound - 2, g(e.to)) | x(bound - 1, g(e.to))
         for j <- 1 until bound - 1 do
           frags += !x(j, g(e.from)) | x(j - 1, g(e.to)) | x(j, g(e.to)) | x(j + 1, g(e.to))
+      println(s"[INFO] Testing bucket capacity $capacity")
+      ORTools
+        .solveSat(frags.toSeq, None, settings = settings)
+        .map(res => GurobiSolution.xVars2cg(g, res.allVars))
+    ):
+      val (binSizes = sizes) = layout.OrderedCC(g, upper, heuristic.order)
+      val buckets = layout.OrderedCC.mkBuckets(heuristic.order, sizes)
+      val cg = ClusterGraph.fromBuckets(g, buckets.wrap)
+      assert(!cg.hasLongEdges, "heuristic bucketwidth bound has long edges")
+      (cg = cg, c = sizes.max)
+  end solveBinSearchSat
 
-      println(s"[INFO] model created.  Trying capacity $capacity...")
-      (for res <- ORTools.solveSat(frags.toSeq, None, settings = settings)
-      yield GurobiSolution.xVars2cg(g, res.allVars)).asOption
-
-    result
-  end binSearchSat
+  /** Compatibility helper: return a result only when minimality was proven. */
+  def binSearchSat(
+      g: SimpleGraph,
+      settings: ORTools.Settings = ORTools.defaults
+  ): Option[(cg: ClusterGraph, c: Int)] = solveBinSearchSat(g, settings) match
+    case OptimizationResult.Optimal(result) => Some(result)
+    case _                                  => None
 
   def maxSat(
       g: SimpleGraph,

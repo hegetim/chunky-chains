@@ -148,13 +148,14 @@ object PearlChainStyles:
       vAttrs: IndexedSeq[Attrs],
       eAttrs: Map[Edge, Attrs]
   ) =
-    val byNodeColor = byAttr(vAttrs, _.nodeColor)
-    val byNodeLabelColor = byAttr(vAttrs, _.labelColor)
+    val byNodeColor = byAttr(vAttrs, _.nodeColor).filter(_._1.nonEmpty)
+    val byNodeLabelColor = byAttr(vAttrs, _.labelColor).filter(_._1.nonEmpty)
     val byNodeStrokeWidth = byAttr(vAttrs, _.strokeWidth.toString)
-    val byEdgeColor = byAttr(eAttrs, _.edgeColor)
+    val byEdgeColor = byAttr(eAttrs, _.edgeColor).filter(_._1.nonEmpty)
     styles:
       forAllVertices:
         cls("node-arc")(
+          css.css("stroke") := "#1f78b4",
           css.css("stroke-width") := 4,
           css.css("fill") := "none"
         )
@@ -170,8 +171,15 @@ object PearlChainStyles:
         forVerticesIn(vs*)(cls(s"node-arc-width-$id")(css.css("stroke-width") := strokeWidth))
       for (labelColor, (id, vs)) <- byNodeLabelColor do
         forVertexLabelsIn(vs*)(cls(s"vertex-label-color-$id")(css.css("fill") := labelColor))
-      (forAllShortEdges & forAllLongEdgeLeaders):
+      forAllShortEdges:
         cls("edge-arc")(
+          css.css("stroke") := "#000000",
+          css.css("stroke-width") := 1,
+          css.css("fill") := "none"
+        )
+      forAllLongEdgeLeaders:
+        cls("long-edge-leader")(
+          css.css("stroke") := "#e31a1c",
           css.css("stroke-width") := 1,
           css.css("fill") := "none"
         )

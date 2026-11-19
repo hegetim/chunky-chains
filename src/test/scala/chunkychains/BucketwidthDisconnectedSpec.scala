@@ -63,7 +63,7 @@ class BucketwidthDisconnectedSpec extends AnyFlatSpec with Matchers:
   )
 
   for (name, g) <- instances do
-    "Bucket-width algorithms" should s"solve $name with all three bucket-width algorithms" in:
+    "Bucketwidth algorithms" should s"solve $name with all three bucketwidth algorithms" in:
       val expected = optimalWidth(g)
       verify(
         g,
@@ -79,7 +79,7 @@ class BucketwidthDisconnectedSpec extends AnyFlatSpec with Matchers:
     val result = GurobiSolution.xVars2cg(g, Seq("x7_0" -> 1.0, "x8_1" -> 1.0, "x8_2" -> 1.0))
     verify(g, result, 2)
 
-  "Bucket-width algorithms" should "reject empty graphs" in:
+  "Bucketwidth algorithms" should "reject empty graphs" in:
     val empty = graph(0)
     intercept[RuntimeException](
       Bucketwidth.binSearchSat(empty, settings)
