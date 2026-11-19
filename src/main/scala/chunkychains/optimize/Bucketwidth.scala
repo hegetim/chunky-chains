@@ -6,14 +6,10 @@ import SatSyntax.*
 
 object Bucketwidth:
   private def x(i: Int, v: Vertex): LinearExpr = variable.int(s"x${i}_${v.id}") between 0 and 1
-  private def z(s: "l" | "m" | "r", e: Edge) =
-    variable.int(s"z${s}_${e.from}_${e.to}") between 0 and 1
-
   def milp(
       g: SimpleGraph,
       settings: ORTools.Settings = ORTools.defaults,
-      solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`,
-      writeModels: Boolean = true
+      solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`
   ): OptimizationResult[(cg: ClusterGraph, c: Int)] =
     g.assertNonEmpty
     if g.numberOfEdges == 0 then return OptimizationResult.Optimal(edgelessArrangement(g))
@@ -31,33 +27,6 @@ object Bucketwidth:
         x(j, g(e.from)) <= x(j - 1, g(e.to)) + x(j, g(e.to)) + x(j + 1, g(e.to))
       val yb = x(bound - 1, g(e.from)) <= x(bound - 2, g(e.to)) + x(bound - 1, g(e.to))
       y0 +: yi :+ yb
-
-    val extra = layout.PerfectChain
-      .bfsSpanningTree(g, g.vertices.maxBy(_.degree).id)
-      .flatMap: e =>
-        (z("l", e) + z("m", e) + z("r", e) === 1) +: (0 until bound).flatMap: i =>
-          val l =
-            if i == 0 then Seq(x(0, g(e.from)) <= 1 - z("l", e))
-            else
-              Seq(
-                z("l", e) <= x(i, g(e.from)) - x(i - 1, g(e.to)) + 1,
-                z("l", e) <= x(i - 1, g(e.to)) - x(i, g(e.from)) + 1
-              )
-          val m = Seq(
-            z("m", e) <= x(i, g(e.from)) - x(i, g(e.to)) + 1,
-            z("m", e) <= x(i, g(e.to)) - x(i, g(e.from)) + 1
-          )
-          val r =
-            if i == bound - 1 then Seq(x(bound - 1, g(e.from)) <= 1 - z("r", e))
-            else
-              Seq(
-                z("r", e) <= x(i, g(e.from)) - x(i + 1, g(e.to)) + 1,
-                z("r", e) <= x(i + 1, g(e.to)) - x(i, g(e.from)) + 1
-              )
-          l ++ m ++ r
-
-    if writeModels then os.write.over(os.pwd / "bucketwidth.lp", LPFormat(capacity, b1 ++ b2 ++ yv))
-    os.write.over(os.pwd / "bucketwidth2.lp", LPFormat(capacity, b1 ++ b2 ++ yv ++ extra))
 
     val ms = mipStart(g, heur.order, heur.bw, bound)
     ORTools

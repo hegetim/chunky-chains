@@ -70,7 +70,7 @@ class BucketwidthDisconnectedSpec extends AnyFlatSpec with Matchers:
         Bucketwidth.binSearchSat(g, settings).getOrElse(fail("SAT search failed")),
         expected
       )
-      verify(g, requireOptimal(Bucketwidth.milp(g, settings, writeModels = false)), expected)
+      verify(g, requireOptimal(Bucketwidth.milp(g, settings)), expected)
       verify(g, requireOptimal(Bucketwidth.maxSat(g, settings)), expected)
   end for
 
@@ -85,7 +85,7 @@ class BucketwidthDisconnectedSpec extends AnyFlatSpec with Matchers:
       Bucketwidth.binSearchSat(empty, settings)
     ).getMessage shouldBe "graph is empty"
     intercept[RuntimeException](
-      Bucketwidth.milp(empty, settings, writeModels = false)
+      Bucketwidth.milp(empty, settings)
     ).getMessage shouldBe "graph is empty"
     intercept[RuntimeException](
       Bucketwidth.maxSat(empty, settings)
