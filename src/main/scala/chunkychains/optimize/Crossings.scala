@@ -5,7 +5,7 @@ import core.ClusterGraph
 import draw.ChainEmbedding, ChainEmbedding.Track
 
 class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolean = false):
-  private val gateWidth = tracks.map(_.size).max
+  private val gateWidth = tracks.map(_.size).maxOption.getOrElse(0)
   private enum TorV:
     case Track(cid: Int, idx: Int)
     case Vertex(id: Int)
@@ -18,6 +18,9 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
       case Track(cid, idx) => s"${show}[$cid,$idx]"
       case Vertex(id)      => show
   end TorV
+
+  private def balancedInternal(cid: Int) =
+    balance && cid > 0 && cid < g.numberOfClusters - 1 && g.verticesInCluster(cid).nonEmpty
 
   private def x(u: TorV, v: TorV) =
     assert(u != v)
@@ -62,7 +65,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
         w <- bvs if v != w
       do constraints += x(v, u) === x(w, u)
 
-      if balance && cid != 0 && cid != tracks.length then
+      if balancedInternal(cid) && btmGate.nonEmpty then
         val (lb, ub) = mvs.length / 2 -> (mvs.length + 1) / 2
         constraints += mvs.map(x(TorV.Track(cid, 0), _)).sumAll <= ub
         constraints += mvs.map(x(TorV.Track(cid, 0), _)).sumAll >= lb
@@ -135,7 +138,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
         w <- bvs if v != w
       do frags += !x(v, u) ^ x(w, u)
 
-      if balance && cid != 0 && cid != tracks.length then
+      if balancedInternal(cid) && btmGate.nonEmpty then
         val (lb, ub) = mvs.length / 2 -> (mvs.length + 1) / 2
         frags += mvs.map(x(TorV.Track(cid, 0), _)).sumAll <= ub
         frags += mvs.map(x(TorV.Track(cid, 0), _)).sumAll >= lb
@@ -164,8 +167,10 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
       topGate = btmGate
     end for
 
+    val objective: SatExpr.InSatObj =
+      if ys.isEmpty then SatExpr.IntExpr.Const(0) else ys.toSeq.sumAll
     ORTools
-      .solveSat(frags.toSeq, Some(ys.toSeq.sumAll), maximize = false, settings)
+      .solveSat(frags.toSeq, Some(objective), maximize = false, settings)
       .map(sol => sol.objective -> mkEmbedding(sol.allVars.toMap))
   end solveSat
 
@@ -180,6 +185,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
         if cid < tracks.size && tracks(cid).nonEmpty then
           val tmp = sorted.indexWhere(v => sol(s"xt${cid * gateWidth}_v$v") == 1)
           if tmp >= 0 then tmp else sorted.length
+        else if cid > 0 && cid < g.numberOfClusters - 1 then sorted.length / 2
         else sorted.length
       if cid % 2 == 0 then buckets += sorted.splitAt(btmIdx)
       else buckets += sorted.reverse.splitAt(sorted.length - btmIdx)

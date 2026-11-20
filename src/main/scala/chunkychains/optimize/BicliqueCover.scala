@@ -15,12 +15,22 @@ object BicliqueCover:
     g.edges.flatMap(e => Seq((g(e.from), g(e.to)), (g(e.to), g(e.from))))
 
   def apply(graph: core.SimpleGraph, solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`) =
-    val bip = SimpleGraph.bipartition(graph).getOrElse(sys.error(s"${graph.show} is not bipartite"))
-    if bip.size == 1 then Some(Seq(Biclique(bip, BitSet(0 until graph.numberOfVertices*) diff bip)))
-    else milp(graph, bip.size, solver).asOption
-  end apply
+    solve(graph, solver).asOption
 
-  private def milp(g: SimpleGraph, k: Int, solver: ORTools.MilpSolver) =
+  def solve(
+      graph: core.SimpleGraph,
+      solver: ORTools.MilpSolver = ORTools.MilpSolver.`CP-SAT`,
+      settings: ORTools.Settings = ORTools.defaults
+  ): OptimizationResult[Seq[Biclique]] =
+    val bip = SimpleGraph.bipartition(graph).getOrElse(sys.error(s"${graph.show} is not bipartite"))
+    if bip.size == 1 then
+      OptimizationResult.Optimal(
+        Seq(Biclique(bip, BitSet(0 until graph.numberOfVertices*) diff bip))
+      )
+    else milp(graph, bip.size, solver, settings)
+  end solve
+
+  private def milp(g: SimpleGraph, k: Int, solver: ORTools.MilpSolver, settings: ORTools.Settings) =
     val a = AdjacencyMatrix(g)
     val constraints = collection.mutable.ArrayBuffer.empty[Constraint]
     for i <- 0 until k; (u, v) <- arcs(g) do
@@ -34,20 +44,20 @@ object BicliqueCover:
       constraints += y1(i, v) + y2(i, u) <= z(i)
     val objective = (0 until k).map(z).sumAll
     ORTools
-      .solveMilp(objective, constraints.toSeq, maximize = false, use = solver)
+      .solveMilp(objective, constraints.toSeq, maximize = false, use = solver, settings = settings)
       .map(mkCover(g, k, _))
   end milp
 
   case class Biclique(a: BitSet, b: BitSet)
 
-  private def mkCover(g: SimpleGraph, k: Int, sol: ORTools.MilpSolution) =
+  private[chunkychains] def mkCover(g: SimpleGraph, k: Int, sol: ORTools.MilpSolution) =
     val res = collection.mutable.ArrayBuffer.empty[Biclique]
     for i <- 0 until k if sol(s"z_${i}") == 1 do
       val (a, b) = (collection.mutable.BitSet.empty, collection.mutable.BitSet.empty)
       for v <- g.vertices do
         if sol(s"y1_${i}_${v.id}") == 1 then a += v.id
         if sol(s"y2_${i}_${v.id}") == 1 then b += v.id
-      res += Biclique(a.toImmutable, b.toImmutable)
+      if a.nonEmpty && b.nonEmpty then res += Biclique(a.toImmutable, b.toImmutable)
     res.toSeq
 
   object Biclique:

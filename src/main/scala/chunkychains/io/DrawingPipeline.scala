@@ -5,8 +5,9 @@ package chunkychains.io
 
 import chunkychains.{Algos, wrap}
 import chunkychains.core.{ClusterGraph, SimpleGraph}
-import chunkychains.draw.{Drawing, PearlChainStyles, SvgUtils}
-import chunkychains.layout.{ConGreedy, NodeCentroidHillClimbing, OrderedCC}
+import chunkychains.core.SimpleGraph.Edge
+import chunkychains.draw.{ChainEmbedding, Drawing, PearlChainStyles, SvgUtils}
+import chunkychains.layout.{ConGreedy, ImproveClusters, NodeCentroidHillClimbing, OrderedCC}
 
 /** Initial non-confluent drawing path; it does not refine a supplied arrangement. */
 object DrawingPipeline:
@@ -39,13 +40,72 @@ object DrawingPipeline:
     (cg = best, c = (0 until best.numberOfClusters).map(best.verticesInCluster(_).size).max)
   end heuristicWidth
 
+  /** Refine short edges, retaining the dense bucket limit when requested. */
+  def optimizeHeuristic(
+      shortGraph: ClusterGraph,
+      capacity: Int,
+      dense: Boolean = false
+  ): ClusterGraph =
+    require(!shortGraph.hasLongEdges, "heuristic optimization requires short edges")
+    require(capacity > 0, "capacity must be positive")
+    val n = shortGraph.numberOfVertices
+    val effectiveCapacity = capacity min n
+    val denseBound = (n + effectiveCapacity - 1) / effectiveCapacity
+    require(!dense || shortGraph.numberOfClusters <= denseBound, "input exceeds dense bucket limit")
+    val (buckets = buckets) =
+      OrderedCC.refineClustering(shortGraph, effectiveCapacity, 0x99c0ffeeL)
+    val refined = ClusterGraph.fromBuckets(shortGraph.asSimple, buckets.wrap)
+    val start = if dense && refined.numberOfClusters > denseBound then shortGraph else refined
+    ImproveClusters(start).run()
+  end optimizeHeuristic
+
+  /** The max-inner model only has variables for its bounded set of bucket indices. */
+  def fitsMaxInnerModel(shortGraph: ClusterGraph, capacity: Int, dense: Boolean): Boolean =
+    require(capacity > 0, "capacity must be positive")
+    val n = shortGraph.numberOfVertices
+    val bound = if dense then (n + capacity - 1) / capacity else (3 * n) / (2 * capacity)
+    !shortGraph.hasLongEdges && shortGraph.mapping.forall(i => i >= 0 && i < bound) &&
+    (0 until shortGraph.numberOfClusters).forall(i =>
+      shortGraph.verticesInCluster(i).size <= capacity
+    )
+
+  /** Empty bucket slots can be removed without changing intra-bucket edges. */
+  def compact(shortGraph: ClusterGraph): ClusterGraph =
+    val ids = shortGraph.mapping.distinct.sorted.zipWithIndex.toMap
+    ClusterGraph(shortGraph.asSimple, shortGraph.mapping.map(ids))
+
   def html(in: GraphIO.ProtoGraph, arrangement: ClusterGraph, title: String): String =
-    require(arrangement.numberOfClusters >= 2, "Single-bucket drawings are not supported yet")
     val (graph = shortGraph, longEdges = longEdges) = ClusterGraph.stripLongEdges(arrangement)
-    val embedding = ConGreedy(shortGraph).mkEmbedding.copy(longEdges = longEdges)
+    htmlFromParts(in, shortGraph, longEdges, title)
+
+  /** Long edges remain annotations even if their endpoints move during optimization. */
+  def htmlFromParts(
+      in: GraphIO.ProtoGraph,
+      shortGraph: ClusterGraph,
+      longEdges: Seq[Edge],
+      title: String
+  ): String =
+    require(shortGraph.numberOfClusters >= 2, "Single-bucket drawings are not supported yet")
+    val embedding = ConGreedy(shortGraph).mkEmbedding
+    render(in, embedding, longEdges, title, confluent = false)
+  end htmlFromParts
+
+  def render(
+      in: GraphIO.ProtoGraph,
+      embedding: ChainEmbedding,
+      longEdges: Seq[Edge],
+      title: String,
+      confluent: Boolean
+  ): String =
     val labels =
       in.vertexLabels.zipWithIndex.map((label, id) => if label.nonEmpty then label else id.toString)
     val styles = PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
-    val svg = Drawing.withDefaults(_.copy(useSafeGeo = false), styles)(embedding, labels).mkSvg
+    val svg = Drawing
+      .withDefaults(
+        _.copy(useSafeGeo = false, useConfluentEdges = confluent),
+        styles
+      )(embedding.copy(longEdges = longEdges), labels)
+      .mkSvg
     s"<!doctype html>\n${SvgUtils.wrapHtml(svg, title)}"
+  end render
 end DrawingPipeline

@@ -31,8 +31,14 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
       out should include("Vertices: 2; edges: 1")
       out should include("Degree: min 1; max 1")
       out should include(s"Wrote: $output")
-      os.read(output) should include("<svg")
-      os.read(output) should include("<!doctype html>")
+      out should include("Confluent tracks:")
+      out should include("SAT crossing minimization")
+      val html = os.read(output)
+      html should include("<svg")
+      html should include("<!doctype html>")
+      val paths = """\sd="([^"]*)"""".r.findAllMatchIn(html).map(_.group(1)).toSeq
+      paths should not be empty
+      all(paths.map(_.contains("}"))) shouldBe false
     finally os.remove.all(dir)
     end try
 
@@ -84,6 +90,11 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
           "adaptive",
           "--capacity",
           "1",
+          "--optimization",
+          "none",
+          "--no-confluent",
+          "--crossings",
+          "greedy",
           "-o",
           output.toString,
           graph.toString
@@ -108,7 +119,19 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
       val in = GraphIO.readGv(graph)
       val original = ClusterGraph.fromBuckets(in.simpleGraph, in.vertexAttributes.map(_.bucket))
       val expected = DrawingPipeline.html(in, original, "graph")
-      val (code, _, err) = run(Seq("--non-interactive", "-o", output.toString, graph.toString))
+      val (code, _, err) = run(
+        Seq(
+          "--non-interactive",
+          "--optimization",
+          "none",
+          "--no-confluent",
+          "--crossings",
+          "greedy",
+          "-o",
+          output.toString,
+          graph.toString
+        )
+      )
       withClue(err)(code shouldBe 0)
       os.read(output) shouldBe expected
     finally os.remove.all(dir)
@@ -149,7 +172,18 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
       val output = dir / "graph.html"
       os.write(graph, "graph { 0 [bucket=0]; 1 [bucket=1]; 0 -- 1; }")
       val (code, out, err) = run(
-        Seq("--arrangement", "reuse", "-o", output.toString, graph.toString),
+        Seq(
+          "--arrangement",
+          "reuse",
+          "--optimization",
+          "none",
+          "--no-confluent",
+          "--crossings",
+          "greedy",
+          "-o",
+          output.toString,
+          graph.toString
+        ),
         "1\n",
         interactive = true
       )
@@ -262,6 +296,11 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
           method,
           "--arrangement",
           "adaptive",
+          "--optimization",
+          "none",
+          "--no-confluent",
+          "--crossings",
+          "greedy",
           "-o",
           output.toString,
           graph.toString
@@ -410,6 +449,305 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
     finally os.remove.all(dir)
     end try
 
+  it should "default to heuristic bucket optimization" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(
+        graph,
+        "graph { bucketCap=2; 0 [bucket=1]; 1 [bucket=0]; 2 [bucket=1]; 3 [bucket=0]; 0 -- 1; 1 -- 2; 2 -- 3; }"
+      )
+      val (code, out, err) = run(Seq("--non-interactive", "-o", output.toString, graph.toString))
+      withClue(err)(code shouldBe 0)
+      out should include("Heuristic bucket optimization")
+      os.read(output) should include("<svg")
+    finally os.remove.all(dir)
+    end try
+
+  it should "run exact max-inner and retain long-edge annotations and isolates" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(
+        graph,
+        "graph { bucketCap=2; 0 [bucket=0]; 1 [bucket=0]; 2 [bucket=1]; 3 [bucket=1]; 4 [bucket=2]; 5 [bucket=2]; 0 -- 1; 2 -- 3; 0 -- 5; }"
+      )
+      val (code, out, err) = run(
+        Seq(
+          "--non-interactive",
+          "--arrangement",
+          "reuse",
+          "--optimization",
+          "sat",
+          "--max-inner-time-limit",
+          "5",
+          "-o",
+          output.toString,
+          graph.toString
+        )
+      )
+      withClue(err)(code shouldBe 0)
+      out should include("Max-inner: optimal within bucket limit")
+      val html = os.read(output)
+      for v <- 0 until 6 do html should include(s"id=\"v$v\"")
+      html should include("long-edge")
+    finally os.remove.all(dir)
+    end try
+
+  it should "carry dense SAT bucket integrity into exact max-inner without another prompt" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { 0 -- 1; 2 -- 3; 4 -- 5; 6 -- 7; }")
+      val args = Seq(
+        "--bucketwidth",
+        "skip",
+        "--arrangement",
+        "sat",
+        "--capacity",
+        "3",
+        "--optimization",
+        "sat",
+        "--no-confluent",
+        "--crossings",
+        "greedy",
+        "-o",
+        output.toString,
+        graph.toString
+      )
+      val (code, out, err) = run(args, "yes\n", interactive = true)
+      withClue(err)(code shouldBe 0)
+      out should include("Use dense bucket assignment?")
+      out should include("Max-inner: optimal within dense bucket limit")
+      out should not include "Use dense max-inner bucket assignment?"
+      os.read(output) should include("<svg")
+    finally os.remove.all(dir)
+    end try
+
+  it should "carry non-dense SAT bucket integrity into non-dense max-inner" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { 0 -- 1; 2 -- 3; 4 -- 5; 6 -- 7; }")
+      val (code, out, err) = run(
+        Seq(
+          "--non-interactive",
+          "--bucketwidth",
+          "skip",
+          "--arrangement",
+          "sat",
+          "--capacity",
+          "3",
+          "--no-dense",
+          "--optimization",
+          "sat",
+          "-o",
+          output.toString,
+          graph.toString
+        )
+      )
+      withClue(err)(code shouldBe 0)
+      out should include("Max-inner: optimal within bucket limit")
+      out should not include "Max-inner: optimal within dense bucket limit"
+    finally os.remove.all(dir)
+    end try
+
+  it should "use non-dense max-inner for a reused arrangement" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(
+        graph,
+        "graph { bucketCap=3; 0 [bucket=0]; 1 [bucket=0]; 2 [bucket=1]; 3 [bucket=1]; 4 [bucket=2]; 5 [bucket=2]; 6 [bucket=3]; 7 [bucket=3]; 0 -- 1; 1 -- 2; 2 -- 3; 3 -- 4; 4 -- 5; 5 -- 6; 6 -- 7; }"
+      )
+      val (code, out, err) = run(
+        Seq(
+          "--non-interactive",
+          "--arrangement",
+          "reuse",
+          "--optimization",
+          "sat",
+          "-o",
+          output.toString,
+          graph.toString
+        )
+      )
+      withClue(err)(code shouldBe 0)
+      out should include("Max-inner: optimal within bucket limit")
+    finally os.remove.all(dir)
+    end try
+
+  it should "refuse hints exceeding the non-dense model bound and offer a heuristic" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(
+        graph,
+        "graph { bucketCap=3; 0 [bucket=0]; 1 [bucket=0]; 2 [bucket=1]; 3 [bucket=1]; 4 [bucket=2]; 5 [bucket=2]; 6 [bucket=3]; 7 [bucket=4]; 0 -- 1; 1 -- 2; 2 -- 3; 3 -- 4; 4 -- 5; 5 -- 6; 6 -- 7; }"
+      )
+      val args = Seq(
+        "--arrangement",
+        "reuse",
+        "--optimization",
+        "sat",
+        "--no-confluent",
+        "--crossings",
+        "greedy",
+        "-o",
+        output.toString,
+        graph.toString
+      )
+      val (code, _, err) = run("--non-interactive" +: args)
+      code shouldBe 1
+      err should include("exceeds the model's bucket bound")
+      os.exists(output) shouldBe false
+      val (interactiveCode, out, interactiveErr) = run(args, "heuristic\n", interactive = true)
+      withClue(interactiveErr)(interactiveCode shouldBe 0)
+      out should include("Heuristic bucket optimization")
+      os.read(output) should include("<svg")
+    finally os.remove.all(dir)
+    end try
+
+  it should "reject obsolete dense options and bad limits" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      os.write(graph, "graph { 0 -- 1; }")
+      run(Seq("--max-inner-dense", graph.toString))._1 shouldBe 2
+      run(Seq("--max-inner-time-limit", "0", graph.toString))._1 shouldBe 2
+    finally os.remove.all(dir)
+    end try
+
+  it should "default interactively to confluent edges and balanced SAT crossings" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { bucketCap=1; 0 [bucket=0]; 1 [bucket=1]; 0 -- 1; }")
+      val (code, out, err) = run(
+        Seq(
+          "--arrangement",
+          "reuse",
+          "--optimization",
+          "none",
+          "-o",
+          output.toString,
+          graph.toString
+        ),
+        "\n\n\n",
+        interactive = true
+      )
+      withClue(err)(code shouldBe 0)
+      out should include("Use confluent edges?")
+      out should include("Crossing minimization")
+      out should include("Balance vertices between bucket sides?")
+      out should include("Confluent tracks:")
+      out should include("SAT crossing minimization")
+      os.read(output) should include("<svg")
+    finally os.remove.all(dir)
+    end try
+
+  it should "warn when confluent edges may hide input edge colors" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { 0 -- 1 [edge_color=\"#ff0000\"]; }")
+      val (code, out, err) = run(Seq("--non-interactive", "-o", output.toString, graph.toString))
+      withClue(err)(code shouldBe 0)
+      out should include("may not preserve individual edge colors")
+    finally os.remove.all(dir)
+
+  it should "offer individual edges and greedy or unbalanced SAT crossings" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      os.write(graph, "graph { 0 -- 1; 1 -- 2; 2 -- 3; }")
+      for method <- Seq("greedy", "sat") do
+        val output = dir / s"$method.html"
+        val (code, out, err) = run(
+          Seq(
+            "--non-interactive",
+            "--bucketwidth",
+            "skip",
+            "--arrangement",
+            "adaptive",
+            "--capacity",
+            "1",
+            "--optimization",
+            "none",
+            "--no-confluent",
+            "--crossings",
+            method,
+            "--no-balance",
+            "--crossing-time-limit",
+            "5",
+            "-o",
+            output.toString,
+            graph.toString
+          )
+        )
+        withClue(err)(code shouldBe 0)
+        if method == "sat" then out should include("SAT crossing minimization")
+        else out should not include "SAT crossing minimization"
+        os.read(output) should include("<svg")
+      end for
+    finally os.remove.all(dir)
+    end try
+
+  it should "reject greedy crossings with confluent edges before writing output" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { 0 -- 1; }")
+      val (code, _, err) = run(
+        Seq(
+          "--non-interactive",
+          "--confluent",
+          "--crossings",
+          "greedy",
+          "-o",
+          output.toString,
+          graph.toString
+        )
+      )
+      code shouldBe 1
+      err should include("does not support confluent")
+      os.exists(output) shouldBe false
+    finally os.remove.all(dir)
+    end try
+
+  it should "reject explicit balancing for greedy crossings" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { 0 -- 1; }")
+      val (code, _, err) = run(
+        Seq(
+          "--non-interactive",
+          "--no-confluent",
+          "--crossings",
+          "greedy",
+          "--balance",
+          "-o",
+          output.toString,
+          graph.toString
+        )
+      )
+      code shouldBe 1
+      err should include("--balance requires SAT")
+      os.exists(output) shouldBe false
+    finally os.remove.all(dir)
+    end try
+
   it should "report argument errors and provide help" in:
     run(Seq.empty)._1 shouldBe 2
     run(Seq("--unknown"))._1 shouldBe 2
@@ -417,6 +755,9 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
     run(Seq("--capacity", "0", "graph.gv"))._1 shouldBe 2
     run(Seq("--time-limit", "0", "graph.gv"))._1 shouldBe 2
     run(Seq("--bucketwidth", "unknown", "graph.gv"))._1 shouldBe 2
+    run(Seq("--crossings", "unknown", "graph.gv"))._1 shouldBe 2
+    run(Seq("--track-time-limit", "0", "graph.gv"))._1 shouldBe 2
+    run(Seq("--crossing-time-limit", "0", "graph.gv"))._1 shouldBe 2
     val (code, out, _) = run(Seq("--help"))
     code shouldBe 0
     out should include("Usage: chunky")

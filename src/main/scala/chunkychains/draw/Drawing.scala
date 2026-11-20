@@ -166,7 +166,7 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
       if useSafeGeo then s"M ${from + center} ${safeArc(fromPhi, toPhi, true)} v ${clusterGap / 2}"
       else
         val dy = 2 * radius + clusterGap - 2 * fromPolar(radius, toPhi).y.abs
-        s"M ${from + center} ${pseudoArc(fromPhi, toPhi, true)} v ${dy / 2}}"
+        s"M ${from + center} ${pseudoArc(fromPhi, toPhi, true)} v ${dy / 2}"
     else
       val from = fromPolar(radius, fromPhi).flipY.copy(y = -radius - clusterGap / 2)
       if useSafeGeo then s"M ${from + center} v ${clusterGap / 2} ${safeArc(fromPhi, toPhi, false)}"

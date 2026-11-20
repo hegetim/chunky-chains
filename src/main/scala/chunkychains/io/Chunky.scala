@@ -4,8 +4,10 @@
 package chunkychains.io
 
 import chunkychains.core.{ClusterGraph, SimpleGraph}
-import chunkychains.layout.OrderedCC
-import chunkychains.optimize.{BucketIntegrity, Bucketwidth, OptimizationResult, ORTools}
+import chunkychains.draw.ChainEmbedding
+import chunkychains.draw.ChainEmbedding.Track
+import chunkychains.layout.{ConfluentLayout, ConGreedy, OrderedCC}
+import chunkychains.optimize.{BucketIntegrity, Bucketwidth, Crossings, OptimizationResult, ORTools}
 import java.io.{BufferedReader, InputStreamReader, PrintWriter}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, LinkOption, StandardCopyOption}
@@ -14,7 +16,7 @@ import org.jline.terminal.TerminalBuilder
 import scala.concurrent.duration.*
 import scala.util.control.NonFatal
 
-/** Initial interactive drawing path. Solver and confluent options will follow. */
+/** Interactive and non-interactive Chunky Chain drawing workflow. */
 object Chunky:
   private case class Options(
       input: os.Path,
@@ -27,21 +29,34 @@ object Chunky:
       dense: Option[Boolean],
       timeLimit: Int,
       bucketwidthTimeLimit: Option[Int],
-      integrityTimeLimit: Option[Int]
+      integrityTimeLimit: Option[Int],
+      optimization: Option[String],
+      maxInnerTimeLimit: Option[Int],
+      confluent: Option[Boolean],
+      crossings: Option[String],
+      balance: Option[Boolean],
+      trackTimeLimit: Option[Int],
+      crossingTimeLimit: Option[Int]
   )
 
   private val usage = """Usage: chunky [OPTIONS] INPUT
     |Draw one .gv file or each .gv file in a directory.
-    |Drawing currently uses non-confluent greedy crossings.
     |
     |  -o, --output PATH           HTML file, or directory for a directory input
     |  --bucketwidth METHOD        sat, heuristic, or skip
     |  --arrangement METHOD        reuse, width, ordered, adaptive, or sat
     |  --capacity N                Bucket capacity (skip capacity prompt)
-    |  --dense / --no-dense       Enable/disable dense SAT bucket integrity
+    |  --dense / --no-dense        Enable/disable dense SAT bucket integrity and optimization
+    |  --optimization METHOD       heuristic, sat, or none (default: heuristic)
+    |  --confluent / --no-confluent Enable/disable confluent edges (default: enabled)
+    |  --crossings METHOD           sat or greedy (default: sat)
+    |  --balance / --no-balance    Balance SAT crossing layouts (default: enabled)
     |  --time-limit SECONDS        Default per-solver-call limit (default: 1800)
     |  --bucketwidth-time-limit S  Override the bucketwidth SAT limit
     |  --integrity-time-limit S    Override the bucket-integrity SAT limit
+    |  --max-inner-time-limit S    Override the max-inner SAT limit
+    |  --track-time-limit S        Override the confluent track MILP limit
+    |  --crossing-time-limit S     Override the crossing SAT limit
     |  --non-interactive           Apply defaults without prompting
     |  --overwrite                 Permit overwriting existing output files
     |  -h, --help                  Show this help
@@ -54,6 +69,10 @@ object Chunky:
     var capacity: Option[Int] = None
     var bucketwidth: Option[String] = None
     var dense: Option[Boolean] = None
+    var optimization: Option[String] = None
+    var confluent: Option[Boolean] = None
+    var crossings: Option[String] = None
+    var balance: Option[Boolean] = None
     val timeouts = scala.collection.mutable.Map.empty[String, Int]
     var interactive = true
     var overwrite = false
@@ -112,10 +131,38 @@ object Chunky:
       else if !positionalOnly && (arg == "--dense" || arg == "--no-dense") then
         if dense.nonEmpty then return Left("Dense mode was specified more than once")
         dense = Some(arg == "--dense")
+      else if !positionalOnly && (arg == "--optimization" || arg.startsWith("--optimization=")) then
+        if optimization.nonEmpty then return Left("Optimization was specified more than once")
+        val value =
+          if arg.startsWith("--optimization=") then Right(arg.drop("--optimization=".length))
+          else nextValue(arg)
+        value match
+          case Left(error) => return Left(error)
+          case Right(method) if Set("none", "heuristic", "sat").contains(method) =>
+            optimization = Some(method)
+          case Right(method) => return Left(s"Unknown optimization method: $method")
+      else if !positionalOnly && (arg == "--confluent" || arg == "--no-confluent") then
+        if confluent.nonEmpty then return Left("Confluent mode was specified more than once")
+        confluent = Some(arg == "--confluent")
+      else if !positionalOnly && (arg == "--balance" || arg == "--no-balance") then
+        if balance.nonEmpty then return Left("Balance was specified more than once")
+        balance = Some(arg == "--balance")
+      else if !positionalOnly && (arg == "--crossings" || arg.startsWith("--crossings=")) then
+        if crossings.nonEmpty then return Left("Crossing method was specified more than once")
+        val value =
+          if arg.startsWith("--crossings=") then Right(arg.drop("--crossings=".length))
+          else nextValue(arg)
+        value match
+          case Left(error)                                            => return Left(error)
+          case Right(method) if Set("sat", "greedy").contains(method) => crossings = Some(method)
+          case Right(method) => return Left(s"Unknown crossing method: $method")
       else if !positionalOnly && Seq(
           "--time-limit",
           "--bucketwidth-time-limit",
-          "--integrity-time-limit"
+          "--integrity-time-limit",
+          "--max-inner-time-limit",
+          "--track-time-limit",
+          "--crossing-time-limit"
         ).exists(name => arg == name || arg.startsWith(name + "="))
       then
         val name = arg.takeWhile(_ != '=')
@@ -149,7 +196,14 @@ object Chunky:
                 dense,
                 timeouts.getOrElse("--time-limit", 1800),
                 timeouts.get("--bucketwidth-time-limit"),
-                timeouts.get("--integrity-time-limit")
+                timeouts.get("--integrity-time-limit"),
+                optimization,
+                timeouts.get("--max-inner-time-limit"),
+                confluent,
+                crossings,
+                balance,
+                timeouts.get("--track-time-limit"),
+                timeouts.get("--crossing-time-limit")
               )
             )
           )
@@ -171,6 +225,9 @@ object Chunky:
   end writeHtml
 
   private case class Width(cg: ClusterGraph, capacity: Int, optimal: Boolean)
+  private case class Arrangement(graph: ClusterGraph, capacity: Int, dense: Boolean = false)
+  private case class SelectedTracks(tracks: IndexedSeq[Seq[Track]], confluent: Boolean)
+  private case class SelectedEmbedding(embedding: ChainEmbedding, confluent: Boolean)
 
   private def settings(seconds: Int): ORTools.Settings =
     ORTools.defaults.copy(timeLimit = seconds.seconds, verbose = false)
@@ -266,11 +323,11 @@ object Chunky:
       options: Options,
       prompt: WizardPrompt,
       out: PrintWriter
-  ): Either[String, ClusterGraph] =
+  ): Either[String, Arrangement] =
     BucketIntegrity.trivialArrangement(g, capacity) match
       case Some(cg) =>
         out.println("Bucket integrity: optimal (trivial arrangement); 0 long edges")
-        return Right(cg)
+        return Right(Arrangement(cg, capacity, dense))
       case None => ()
     val heuristic =
       progress("Adaptive bucket-integrity heuristic", out)(DrawingPipeline.arrange(g, capacity))
@@ -289,18 +346,18 @@ object Chunky:
         case OptimizationResult.Optimal(cg) =>
           val scope = if dense then "optimal within dense bucket limit" else "optimal"
           out.println(s"Bucket integrity: $scope; ${cg.edgeRating.long} long edges")
-          return Right(cg)
+          return Right(Arrangement(cg, capacity, dense))
         case OptimizationResult.Feasible(cg, _) =>
           val best = initial.filter(_.edgeRating.long < cg.edgeRating.long).getOrElse(cg)
           out.println(
             s"Bucket integrity: feasible, not proven optimal; ${best.edgeRating.long} long edges"
           )
-          return Right(best)
+          return Right(Arrangement(best, capacity, dense))
         case OptimizationResult.Unknown if initial.nonEmpty =>
           out.println(
             s"SAT returned UNKNOWN; using heuristic fallback with ${heuristic.edgeRating.long} long edges (not proven optimal)"
           )
-          return Right(heuristic)
+          return Right(Arrangement(heuristic, capacity, dense))
         case failure =>
           val message = failure match
             case OptimizationResult.Infeasible => "INFEASIBLE"
@@ -313,7 +370,7 @@ object Chunky:
             case Left(error)       => return Left(error)
             case Right("adaptive") =>
               out.println("Using adaptive arrangement without the dense restriction")
-              return Right(heuristic)
+              return Right(Arrangement(heuristic, capacity, dense = false))
             case Right("retry") =>
               val suggested = math.min(Int.MaxValue.toLong, limit.toLong * 2).toInt
               prompt.integer("Time limit in seconds", 1, Int.MaxValue, suggested) match
@@ -332,7 +389,7 @@ object Chunky:
       options: Options,
       prompt: WizardPrompt,
       out: PrintWriter
-  ): Either[String, ClusterGraph] =
+  ): Either[String, Arrangement] =
     val sizes = facts.buckets.sizes
     val complete = facts.buckets.state == GraphInspection.BucketState.Complete
     val contiguous = complete && sizes.keys.max.toLong - sizes.keys.min.toLong + 1 == sizes.size
@@ -369,8 +426,11 @@ object Chunky:
               defaultCapacity,
               options.capacity
             )
-        selected.map(_ =>
-          ClusterGraph.fromBuckets(in.simpleGraph, in.vertexAttributes.map(_.bucket))
+        selected.map(c =>
+          Arrangement(
+            ClusterGraph.fromBuckets(in.simpleGraph, in.vertexAttributes.map(_.bucket)),
+            c
+          )
         )
       else
         for
@@ -403,10 +463,10 @@ object Chunky:
             else if facts.vertices <= 40 then "sat"
             else "adaptive"
           method <- prompt.choose("Bucket arrangement", choices, default, options.arrangement)
-          cg <- method match
+          arrangement <- method match
             case "width" =>
               width match
-                case Some(w) if capacity >= w.capacity => Right(w.cg)
+                case Some(w) if capacity >= w.capacity => Right(Arrangement(w.cg, capacity))
                 case Some(_)                           =>
                   Left(
                     "Known width arrangement exceeds the selected capacity; choose ordered, adaptive, or sat"
@@ -416,12 +476,20 @@ object Chunky:
               width match
                 case Some(w) =>
                   val order = OrderedCC.orderFromBuckets(w.cg.mapping)
-                  Right(DrawingPipeline.arrangeOrdered(in.simpleGraph, capacity, order))
+                  Right(
+                    Arrangement(
+                      DrawingPipeline.arrangeOrdered(in.simpleGraph, capacity, order),
+                      capacity
+                    )
+                  )
                 case None => Left("No bucketwidth ordering is available")
             case "adaptive" =>
               Right(
-                progress("Adaptive bucket arrangement", out)(
-                  DrawingPipeline.arrange(in.simpleGraph, capacity)
+                Arrangement(
+                  progress("Adaptive bucket arrangement", out)(
+                    DrawingPipeline.arrange(in.simpleGraph, capacity)
+                  ),
+                  capacity
                 )
               )
             case "sat" =>
@@ -436,8 +504,235 @@ object Chunky:
             (),
             "--dense requires SAT bucket integrity"
           )
-        yield cg
+        yield arrangement
   end chooseArrangement
+
+  private def heuristicOptimization(
+      g: ClusterGraph,
+      capacity: Int,
+      dense: Boolean,
+      out: PrintWriter
+  ): ClusterGraph =
+    val result =
+      progress("Heuristic bucket optimization", out)(
+        DrawingPipeline.optimizeHeuristic(g, capacity, dense)
+      )
+    out.println(s"Intra-bucket edges: ${g.edgeRating.intra} -> ${result.edgeRating.intra}")
+    result
+  end heuristicOptimization
+
+  private def satOptimization(
+      g: ClusterGraph,
+      capacity: Int,
+      dense: Boolean,
+      options: Options,
+      prompt: WizardPrompt,
+      out: PrintWriter
+  ): Either[String, ClusterGraph] =
+    if g.numberOfEdges == 0 then
+      out.println("Max-inner: optimal; no short edges to optimize")
+      return Right(g)
+    if !DrawingPipeline.fitsMaxInnerModel(g, capacity, dense) then
+      val message =
+        "Current arrangement cannot be used as a max-inner hint: it exceeds the model's bucket bound"
+      if !options.interactive then return Left(message)
+      out.println(message)
+      return prompt
+        .choose("Next action", IndexedSeq("heuristic", "skip"), "skip")
+        .flatMap:
+          case "heuristic" => Right(heuristicOptimization(g, capacity, dense, out))
+          case _           => Left("Max-inner optimization skipped")
+    end if
+    var limit = options.maxInnerTimeLimit.getOrElse(options.timeLimit)
+    while true do
+      progress("SAT max-inner optimization", out)(
+        Bucketwidth.maxInner(g, capacity, dense, settings(limit))
+      ) match
+        case OptimizationResult.Optimal(result) =>
+          val cg = DrawingPipeline.compact(result.cg)
+          if cg.edgeRating.intra < g.edgeRating.intra then
+            return Left("SAT max-inner returned an optimum worse than its valid input")
+          val scope =
+            if dense then "optimal within dense bucket limit" else "optimal within bucket limit"
+          out.println(s"Max-inner: $scope; ${cg.edgeRating.intra} intra-bucket edges")
+          return Right(cg)
+        case OptimizationResult.Feasible(result, _) =>
+          val cg = DrawingPipeline.compact(result.cg)
+          val best = if g.edgeRating.intra > cg.edgeRating.intra then g else cg
+          out.println(
+            s"Max-inner: feasible, not proven optimal; ${best.edgeRating.intra} intra-bucket edges"
+          )
+          return Right(best)
+        case OptimizationResult.Unknown =>
+          out.println(
+            s"SAT returned UNKNOWN; using the input arrangement with ${g.edgeRating.intra} intra-bucket edges"
+          )
+          return Right(g)
+        case failure =>
+          val message = failure match
+            case OptimizationResult.Infeasible => "INFEASIBLE"
+            case OptimizationResult.Error(msg) => msg
+            case _                             => sys.error("unexpected optimization result")
+          if !options.interactive then return Left(s"SAT max-inner failed: $message")
+          out.println(s"SAT max-inner did not produce a solution: $message")
+          prompt.choose("Next action", IndexedSeq("retry", "heuristic", "skip"), "skip") match
+            case Left(error)        => return Left(error)
+            case Right("heuristic") => return Right(heuristicOptimization(g, capacity, dense, out))
+            case Right("retry")     =>
+              val suggested = math.min(Int.MaxValue.toLong, limit.toLong * 2).toInt
+              prompt.integer("Time limit in seconds", 1, Int.MaxValue, suggested) match
+                case Left(error)    => return Left(error)
+                case Right(seconds) => limit = seconds
+            case _ => return Left(s"SAT max-inner skipped: $message")
+    end while
+    Left("SAT max-inner did not produce a solution")
+  end satOptimization
+
+  private def chooseOptimization(
+      g: ClusterGraph,
+      capacity: Int,
+      dense: Boolean,
+      options: Options,
+      prompt: WizardPrompt,
+      out: PrintWriter
+  ): Either[String, ClusterGraph] =
+    prompt
+      .choose(
+        "Bucket optimization",
+        IndexedSeq("heuristic", "sat", "none"),
+        "heuristic",
+        options.optimization
+      )
+      .flatMap:
+        case "none"      => Right(g)
+        case "heuristic" => Right(heuristicOptimization(g, capacity, dense, out))
+        case "sat"       =>
+          satOptimization(g, capacity min g.numberOfVertices, dense, options, prompt, out)
+        case other => Left(s"Unknown optimization method: $other")
+  end chooseOptimization
+
+  private def solveConfluentTracks(
+      g: ClusterGraph,
+      options: Options,
+      prompt: WizardPrompt,
+      out: PrintWriter
+  ): Either[String, SelectedTracks] =
+    var limit = options.trackTimeLimit.getOrElse(options.timeLimit)
+    while true do
+      progress("Confluent track selection", out)(
+        ConfluentLayout.solveTracks(g, settings(limit))
+      ) match
+        case OptimizationResult.Optimal(tracks) =>
+          out.println(s"Confluent tracks: ${tracks.map(_.size).sum} (optimal)")
+          return Right(SelectedTracks(tracks, true))
+        case OptimizationResult.Feasible(tracks, bound) =>
+          out.println(
+            s"Confluent tracks: ${tracks.map(_.size).sum}; lower bound: $bound (not proven optimal)"
+          )
+          return Right(SelectedTracks(tracks, true))
+        case failure =>
+          val message = failure match
+            case OptimizationResult.Infeasible => "INFEASIBLE"
+            case OptimizationResult.Unknown    => "UNKNOWN"
+            case OptimizationResult.Error(msg) => msg
+            case _                             => sys.error("unexpected optimization result")
+          if !options.interactive then return Left(s"Confluent track selection failed: $message")
+          out.println(s"Confluent track selection failed: $message")
+          prompt.choose("Next action", IndexedSeq("retry", "individual", "skip"), "skip") match
+            case Left(error)         => return Left(error)
+            case Right("individual") =>
+              out.println("Using individual edges")
+              return Right(SelectedTracks(ConfluentLayout.pseudoTracks(g), false))
+            case Right("retry") =>
+              val suggested = math.min(Int.MaxValue.toLong, limit.toLong * 2).toInt
+              prompt.integer("Time limit in seconds", 1, Int.MaxValue, suggested) match
+                case Left(error)    => return Left(error)
+                case Right(seconds) => limit = seconds
+            case _ => return Left(s"Confluent track selection skipped: $message")
+          end match
+    end while
+    Left("Confluent track selection did not produce a solution")
+  end solveConfluentTracks
+
+  private def selectTracks(
+      g: ClusterGraph,
+      options: Options,
+      prompt: WizardPrompt,
+      out: PrintWriter
+  ): Either[String, SelectedTracks] =
+    prompt
+      .confirm("Use confluent edges?", default = true, options.confluent)
+      .flatMap: confluent =>
+        if !confluent then Right(SelectedTracks(ConfluentLayout.pseudoTracks(g), false))
+        else if options.crossings.contains("greedy") then
+          Left("Greedy crossing minimization does not support confluent edges")
+        else solveConfluentTracks(g, options, prompt, out)
+  end selectTracks
+
+  private def satCrossings(
+      g: ClusterGraph,
+      selected: SelectedTracks,
+      balance: Boolean,
+      options: Options,
+      prompt: WizardPrompt,
+      out: PrintWriter
+  ): Either[String, SelectedEmbedding] =
+    var limit = options.crossingTimeLimit.getOrElse(options.timeLimit)
+    while true do
+      progress("SAT crossing minimization", out)(
+        Crossings(g, selected.tracks, balance).solveSat(settings(limit))
+      ) match
+        case OptimizationResult.Optimal((count, embedding)) =>
+          out.println(s"Crossings: ${count.toInt} (optimal)")
+          return Right(SelectedEmbedding(embedding, selected.confluent))
+        case OptimizationResult.Feasible((count, embedding), bound) =>
+          out.println(s"Crossings: ${count.toInt}; lower bound: $bound (not proven optimal)")
+          return Right(SelectedEmbedding(embedding, selected.confluent))
+        case failure =>
+          val message = failure match
+            case OptimizationResult.Infeasible => "INFEASIBLE"
+            case OptimizationResult.Unknown    => "UNKNOWN"
+            case OptimizationResult.Error(msg) => msg
+            case _                             => sys.error("unexpected optimization result")
+          if !options.interactive then return Left(s"SAT crossing minimization failed: $message")
+          out.println(s"SAT crossing minimization failed: $message")
+          val alternative = if selected.confluent then "individual-greedy" else "greedy"
+          prompt.choose("Next action", IndexedSeq("retry", alternative, "skip"), "skip") match
+            case Left(error)          => return Left(error)
+            case Right(`alternative`) =>
+              out.println("Using individual edges and greedy crossings")
+              return Right(SelectedEmbedding(ConGreedy(g).mkEmbedding, false))
+            case Right("retry") =>
+              val suggested = math.min(Int.MaxValue.toLong, limit.toLong * 2).toInt
+              prompt.integer("Time limit in seconds", 1, Int.MaxValue, suggested) match
+                case Left(error)    => return Left(error)
+                case Right(seconds) => limit = seconds
+            case _ => return Left(s"SAT crossing minimization skipped: $message")
+          end match
+    end while
+    Left("SAT crossing minimization did not produce a solution")
+  end satCrossings
+
+  private def selectCrossings(
+      g: ClusterGraph,
+      selected: SelectedTracks,
+      options: Options,
+      prompt: WizardPrompt,
+      out: PrintWriter
+  ): Either[String, SelectedEmbedding] =
+    val choices = if selected.confluent then IndexedSeq("sat") else IndexedSeq("sat", "greedy")
+    prompt
+      .choose("Crossing minimization", choices, "sat", options.crossings)
+      .flatMap:
+        case "greedy" if options.balance.contains(true) =>
+          Left("--balance requires SAT crossing minimization")
+        case "greedy" => Right(SelectedEmbedding(ConGreedy(g).mkEmbedding, false))
+        case "sat"    =>
+          prompt
+            .confirm("Balance vertices between bucket sides?", default = true, options.balance)
+            .flatMap(balance => satCrossings(g, selected, balance, options, prompt, out))
+        case other => Left(s"Unknown crossing method: $other")
+  end selectCrossings
 
   /** Returns an exit code; streams and prompts are injected for testing. */
   def run(args: Seq[String], prompt: WizardPrompt, out: PrintWriter, err: PrintWriter): Int =
@@ -498,14 +793,40 @@ object Chunky:
                       for
                         overwrite <- permission
                         in = GraphIO.readGv(item.input)
-                        cg <- chooseArrangement(in, report.facts.get, options, prompt, out)
+                        arrangement <- chooseArrangement(in, report.facts.get, options, prompt, out)
                         _ <- Either.cond(
-                          cg.numberOfClusters >= 2,
+                          arrangement.graph.numberOfClusters >= 2,
                           (),
                           "Single-bucket drawings are not supported yet"
                         )
+                        parts = ClusterGraph.stripLongEdges(arrangement.graph)
+                        optimized <- chooseOptimization(
+                          parts.graph,
+                          arrangement.capacity,
+                          arrangement.dense,
+                          options,
+                          prompt,
+                          out
+                        )
+                        _ <- Either.cond(
+                          optimized.numberOfClusters >= 2,
+                          (),
+                          "Single-bucket drawings are not supported yet"
+                        )
+                        tracks <- selectTracks(optimized, options, prompt, out)
+                        _ = if tracks.confluent && report.facts.get.edgeColors.any then
+                          out.println(
+                            "Warning: confluent edges may not preserve individual edge colors."
+                          )
+                        embedding <- selectCrossings(optimized, tracks, options, prompt, out)
                         html = progress("Drawing", out)(
-                          DrawingPipeline.html(in, cg, item.input.baseName)
+                          DrawingPipeline.render(
+                            in,
+                            embedding.embedding,
+                            parts.longEdges,
+                            item.input.baseName,
+                            embedding.confluent
+                          )
                         )
                       yield
                         writeHtml(item.output, html, overwrite)

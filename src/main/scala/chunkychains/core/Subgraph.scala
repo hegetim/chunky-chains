@@ -43,7 +43,7 @@ object Subgraph:
 
   def fromEdges(g: SimpleGraph, edges: Seq[Edge], allowDisconnected: Boolean = false) =
     val buf = GraphBuffer.empty
-    val rev = Array.fill(g.numberOfEdges)(-1)
+    val rev = Array.fill(g.numberOfVertices)(-1)
     var serial = 0
     for Edge(u, v) <- edges do
       if rev(u) == -1 then
