@@ -36,7 +36,10 @@ object Chunky:
       crossings: Option[String],
       balance: Option[Boolean],
       trackTimeLimit: Option[Int],
-      crossingTimeLimit: Option[Int]
+      crossingTimeLimit: Option[Int],
+      safeGeometry: Option[Boolean],
+      style: Option[String],
+      labels: Option[String]
   )
 
   private val usage = """Usage: chunky [OPTIONS] INPUT
@@ -51,6 +54,9 @@ object Chunky:
     |  --confluent / --no-confluent Enable/disable confluent edges (default: enabled)
     |  --crossings METHOD           sat or greedy (default: sat)
     |  --balance / --no-balance    Balance SAT crossing layouts (default: enabled)
+    |  --safe-geometry / --no-safe-geometry  Use safe geometry (default: off)
+    |  --style STYLE               input or default (default: input)
+    |  --labels MODE               input, id-fallback, or none (default: input)
     |  --time-limit SECONDS        Default per-solver-call limit (default: 1800)
     |  --bucketwidth-time-limit S  Override the bucketwidth SAT limit
     |  --integrity-time-limit S    Override the bucket-integrity SAT limit
@@ -73,6 +79,9 @@ object Chunky:
     var confluent: Option[Boolean] = None
     var crossings: Option[String] = None
     var balance: Option[Boolean] = None
+    var safeGeometry: Option[Boolean] = None
+    var style: Option[String] = None
+    var labels: Option[String] = None
     val timeouts = scala.collection.mutable.Map.empty[String, Int]
     var interactive = true
     var overwrite = false
@@ -147,6 +156,23 @@ object Chunky:
       else if !positionalOnly && (arg == "--balance" || arg == "--no-balance") then
         if balance.nonEmpty then return Left("Balance was specified more than once")
         balance = Some(arg == "--balance")
+      else if !positionalOnly && (arg == "--safe-geometry" || arg == "--no-safe-geometry") then
+        if safeGeometry.nonEmpty then return Left("Safe geometry was specified more than once")
+        safeGeometry = Some(arg == "--safe-geometry")
+      else if !positionalOnly && (arg == "--style" || arg.startsWith("--style=")) then
+        if style.nonEmpty then return Left("Style was specified more than once")
+        val value = if arg.startsWith("--style=") then Right(arg.drop(8)) else nextValue(arg)
+        value match
+          case Left(error)                                     => return Left(error)
+          case Right(s) if Set("input", "default").contains(s) => style = Some(s)
+          case Right(s)                                        => return Left(s"Unknown style: $s")
+      else if !positionalOnly && (arg == "--labels" || arg.startsWith("--labels=")) then
+        if labels.nonEmpty then return Left("Labels were specified more than once")
+        val value = if arg.startsWith("--labels=") then Right(arg.drop(9)) else nextValue(arg)
+        value match
+          case Left(error)                                                 => return Left(error)
+          case Right(s) if Set("input", "id-fallback", "none").contains(s) => labels = Some(s)
+          case Right(s) => return Left(s"Unknown label mode: $s")
       else if !positionalOnly && (arg == "--crossings" || arg.startsWith("--crossings=")) then
         if crossings.nonEmpty then return Left("Crossing method was specified more than once")
         val value =
@@ -203,7 +229,10 @@ object Chunky:
                 crossings,
                 balance,
                 timeouts.get("--track-time-limit"),
-                timeouts.get("--crossing-time-limit")
+                timeouts.get("--crossing-time-limit"),
+                safeGeometry,
+                style,
+                labels
               )
             )
           )
@@ -814,18 +843,55 @@ object Chunky:
                           "Single-bucket drawings are not supported yet"
                         )
                         tracks <- selectTracks(optimized, options, prompt, out)
-                        _ = if tracks.confluent && report.facts.get.edgeColors.any then
-                          out.println(
-                            "Warning: confluent edges may not preserve individual edge colors."
-                          )
                         embedding <- selectCrossings(optimized, tracks, options, prompt, out)
+                        safeGeometry <- prompt.confirm(
+                          "Use safe geometry?",
+                          default = false,
+                          options.safeGeometry
+                        )
+                        style <- prompt.choose(
+                          "Drawing style",
+                          IndexedSeq("input", "default"),
+                          "input",
+                          options.style
+                        )
+                        labelMode <- prompt.choose(
+                          "Vertex labels",
+                          IndexedSeq("input", "id-fallback", "none"),
+                          "input",
+                          options.labels
+                        )
+                        drawingOptions = DrawingPipeline.DrawingOptions(
+                          safeGeometry = safeGeometry,
+                          inputStyles = style == "input",
+                          labels = labelMode match
+                            case "input"       => DrawingPipeline.Labels.Input
+                            case "id-fallback" => DrawingPipeline.Labels.IdFallback
+                            case _             => DrawingPipeline.Labels.None
+                        )
+                        _ =
+                          if embedding.confluent && drawingOptions.inputStyles && report.facts.get.edgeColors.any
+                          then
+                            out.println(
+                              "Warning: confluent edges may not preserve individual edge colors."
+                            )
+                        _ =
+                          val labels = DrawingPipeline.vertexLabels(in, drawingOptions.labels)
+                          if parts.longEdges.exists(e =>
+                              labels(e.from).isEmpty || labels(e.to).isEmpty
+                            )
+                          then
+                            out.println(
+                              "Warning: missing vertex labels make some long-edge annotations unusable."
+                            )
                         html = progress("Drawing", out)(
                           DrawingPipeline.render(
                             in,
                             embedding.embedding,
                             parts.longEdges,
                             item.input.baseName,
-                            embedding.confluent
+                            embedding.confluent,
+                            drawingOptions
                           )
                         )
                       yield

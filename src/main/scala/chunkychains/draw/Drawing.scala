@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tim Hegemann <hegemann@informatik.uni-wuerzburg.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package chunkychains
 package draw
 
@@ -224,7 +227,7 @@ class Drawing(config: Drawing.Config, css: Styled.Styles)(
     val lbls = mutable.ArrayBuffer.empty[SvgFrag]
     val ldrs = mutable.ArrayBuffer.empty[SvgFrag]
     val (groupSorted, yTargets, _) =
-      targets.map(targetTriple).sortBy(_.tail).unzip3
+      targets.filter(_.text.nonEmpty).map(targetTriple).sortBy(_.tail).unzip3
     val delta = labelFont.lineHeight * labelFont.size
     val ys = MatchLabels.poolAdjacentViolators(yTargets, delta)
     for (t @ LabelTarget(phi, s, tpe), yy) <- groupSorted zip ys do

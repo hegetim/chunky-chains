@@ -20,7 +20,82 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
     val code = Chunky.run(args, prompt, out, err)
     (code, stdout.toString, stderr.toString)
 
-  "The drawing CLI" should "draw a graph and create its output directory" in:
+  "The drawing CLI" should "offer drawing styles, geometry and label modes" in:
+    val dir = os.temp.dir(prefix = "chunky-drawing-options-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(
+        graph,
+        "graph { bucketCap=1; 0 [bucket=0, label=\"NamedVertex\", node_color=\"#abcdef\"]; 1 [bucket=1]; 2 [bucket=2]; 0 -- 2; }"
+      )
+      val base = Seq(
+        "--non-interactive",
+        "--arrangement",
+        "reuse",
+        "--optimization",
+        "none",
+        "--no-confluent",
+        "--crossings",
+        "greedy",
+        "--overwrite",
+        "-o",
+        output.toString,
+        graph.toString
+      )
+      val (code, out, err) = run(base)
+      withClue(err)(code shouldBe 0)
+      out should include("missing vertex labels")
+      os.read(output) should include("NamedVertex")
+      os.read(output) should include("#abcdef")
+      val (ids, idsOut, idsErr) =
+        run(Seq("--labels", "id-fallback", "--style", "default", "--safe-geometry") ++ base)
+      withClue(idsErr)(ids shouldBe 0)
+      idsOut should not include "missing vertex labels"
+      os.read(output) should not include "#abcdef"
+      os.read(output) should include("NamedVertex")
+      val (none, noneOut, noneErr) = run(Seq("--labels", "none") ++ base)
+      withClue(noneErr)(none shouldBe 0)
+      noneOut should include("missing vertex labels")
+      os.read(output) should not include "NamedVertex"
+      os.read(output) should not include "class=\"vertex-label"
+      run(Seq("--style", "bad") ++ base)._1 shouldBe 2
+      run(Seq("--labels", "bad") ++ base)._1 shouldBe 2
+    finally os.remove.all(dir)
+    end try
+
+  it should "skip drawing prompts when all drawing options are explicit" in:
+    val dir = os.temp.dir(prefix = "chunky-drawing-prompts-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { bucketCap=1; 0 [bucket=0]; 1 [bucket=1]; 0 -- 1; }")
+      val args = Seq(
+        "--arrangement",
+        "reuse",
+        "--optimization",
+        "none",
+        "--no-confluent",
+        "--crossings",
+        "greedy",
+        "--safe-geometry",
+        "--style",
+        "default",
+        "--labels",
+        "none",
+        "-o",
+        output.toString,
+        graph.toString
+      )
+      val (code, out, err) = run(args, interactive = true)
+      withClue(err)(code shouldBe 0)
+      out should not include "Use safe geometry?"
+      out should not include "Drawing style"
+      out should not include "Vertex labels"
+    finally os.remove.all(dir)
+    end try
+
+  it should "draw a graph and create its output directory" in:
     val dir = os.temp.dir(prefix = "chunky-cli-")
     try
       val graph = dir / "graph.gv"
@@ -101,7 +176,7 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
         )
       run(args, "\n", interactive = true)._1 shouldBe 1
       os.read(output) shouldBe "keep"
-      val (success, _, err) = run(args, "yes\n", interactive = true)
+      val (success, _, err) = run(args, "yes\n\n\n\n", interactive = true)
       withClue(err)(success shouldBe 0)
       os.read(output) should include("<svg")
     finally os.remove.all(dir)
@@ -184,7 +259,7 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
           output.toString,
           graph.toString
         ),
-        "1\n",
+        "1\n\n\n\n",
         interactive = true
       )
       withClue(err)(code shouldBe 0)
@@ -305,7 +380,7 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
           output.toString,
           graph.toString
         )
-        val (code, out, err) = run(args, "\n", interactive = true)
+        val (code, out, err) = run(args, "\n\n\n\n", interactive = true)
         withClue(err)(code shouldBe 0)
         out should include("Bucket capacity (1..3) [1]:")
         out should include("Bucket capacity: 1")
@@ -518,7 +593,7 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
         output.toString,
         graph.toString
       )
-      val (code, out, err) = run(args, "yes\n", interactive = true)
+      val (code, out, err) = run(args, "yes\n\n\n\n", interactive = true)
       withClue(err)(code shouldBe 0)
       out should include("Use dense bucket assignment?")
       out should include("Max-inner: optimal within dense bucket limit")
@@ -607,7 +682,8 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
       code shouldBe 1
       err should include("exceeds the model's bucket bound")
       os.exists(output) shouldBe false
-      val (interactiveCode, out, interactiveErr) = run(args, "heuristic\n", interactive = true)
+      val (interactiveCode, out, interactiveErr) =
+        run(args, "heuristic\n\n\n\n", interactive = true)
       withClue(interactiveErr)(interactiveCode shouldBe 0)
       out should include("Heuristic bucket optimization")
       os.read(output) should include("<svg")
@@ -640,7 +716,7 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
           output.toString,
           graph.toString
         ),
-        "\n\n\n",
+        "\n\n\n\n\n\n",
         interactive = true
       )
       withClue(err)(code shouldBe 0)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tim Hegemann <hegemann@informatik.uni-wuerzburg.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 ThisBuild / scalaVersion := "3.8.2"
 
 ThisBuild / organization := "de.uniwue"

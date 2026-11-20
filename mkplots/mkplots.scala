@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tim Hegemann <hegemann@informatik.uni-wuerzburg.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //> using dep com.lihaoyi::os-lib:0.11.8
 //> using options "-deprecation"
 

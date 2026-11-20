@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tim Hegemann <hegemann@informatik.uni-wuerzburg.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package chunkychains
 
 given scala.util.CommandLineParser.FromString[os.Path] = PathUtils.parse(_)

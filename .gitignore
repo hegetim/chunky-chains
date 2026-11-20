@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: NONE
+# SPDX-License-Identifier: CC0-1.0
+
 .bsp/
 .metals/
 .scala-build/
@@ -5,6 +8,7 @@
 .bloop/
 
 *.txt
+!LICENSES/*.txt
 *.gv
 *.gml
 *.json

@@ -11,6 +11,24 @@ import chunkychains.layout.{ConGreedy, ImproveClusters, NodeCentroidHillClimbing
 
 /** Initial non-confluent drawing path; it does not refine a supplied arrangement. */
 object DrawingPipeline:
+  enum Labels:
+    case Input, IdFallback, None
+
+  case class DrawingOptions(
+      safeGeometry: Boolean = false,
+      inputStyles: Boolean = true,
+      labels: Labels = Labels.Input
+  )
+
+  def vertexLabels(in: GraphIO.ProtoGraph, mode: Labels): IndexedSeq[String] =
+    mode match
+      case Labels.Input      => in.vertexLabels
+      case Labels.IdFallback =>
+        in.vertexLabels.zipWithIndex.map((label, id) =>
+          if label.nonEmpty then label else id.toString
+        )
+      case Labels.None => in.vertexLabels.map(_ => "")
+
   def defaultCapacity(g: SimpleGraph): Int =
     val limit = (g.numberOfVertices / 2) max 1
     val maxDegree = g.vertices.map(_.degree).maxOption.getOrElse(0)
@@ -95,14 +113,17 @@ object DrawingPipeline:
       embedding: ChainEmbedding,
       longEdges: Seq[Edge],
       title: String,
-      confluent: Boolean
+      confluent: Boolean,
+      options: DrawingOptions = DrawingOptions()
   ): String =
-    val labels =
-      in.vertexLabels.zipWithIndex.map((label, id) => if label.nonEmpty then label else id.toString)
-    val styles = PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
+    val labels = vertexLabels(in, options.labels)
+    val styles: chunkychains.draw.Drawing.Config => chunkychains.draw.Styled.Styles =
+      if options.inputStyles then
+        PearlChainStyles.attrsLight(_, in.vertexAttributes, in.edgeAttributes)
+      else PearlChainStyles.defaultLight
     val svg = Drawing
       .withDefaults(
-        _.copy(useSafeGeo = false, useConfluentEdges = confluent),
+        _.copy(useSafeGeo = options.safeGeometry, useConfluentEdges = confluent),
         styles
       )(embedding.copy(longEdges = longEdges), labels)
       .mkSvg
