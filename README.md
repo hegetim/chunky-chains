@@ -7,7 +7,7 @@ Chunky Chains is a Scala toolkit for arranging graphs into a chain of bounded-si
 
 ## Installation
 
-Build from source with a JDK and [sbt](https://www.scala-sbt.org/). The project uses Scala 3.8.2 and sbt 1.12.11; sbt resolves the Scala compiler and other dependencies, including OR-Tools.
+Build from source with a JDK and [sbt](https://www.scala-sbt.org/). The project uses Scala 3.10.1 and sbt 1.12.11; sbt resolves the Scala compiler and other dependencies, including OR-Tools.
 
 ```sh
 sbt stage

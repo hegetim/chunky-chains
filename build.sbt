@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Hegemann <hegemann@informatik.uni-wuerzburg.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-ThisBuild / scalaVersion := "3.8.2"
+ThisBuild / scalaVersion := "3.10.1"
 
 ThisBuild / organization := "de.uniwue"
 ThisBuild / version := "0.1.0"
@@ -22,7 +22,8 @@ lazy val root = (project in file("."))
       "org.jline" % "jline-terminal-jni" % "3.29.0",
       "org.scalatest" %% "scalatest" % "3.2.19" % Test
     ),
-    scalacOptions ++= Seq("-deprecation", "-explain-cyclic", "-feature", "-Wunused:all")
+    scalacOptions ++= Seq("-deprecation", "-explain-cyclic", "-feature", "-Wunused:all"),
+    Universal / javaOptions += "-J--enable-native-access=ALL-UNNAMED"
   )
 
 enablePlugins(JavaAppPackaging)

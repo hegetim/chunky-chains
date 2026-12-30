@@ -37,6 +37,6 @@ The latest full suite run after the drawing-option changes passed **102 tests** 
 - `io/`: `Chunky` CLI, wizard prompts, input selection, inspection, DOT import/export, and drawing pipeline adapters.
 - `Main.scala` and `Experiments.scala`: older individual algorithm, drawing, and experiment entry points.
 - `src/test/scala/chunkychains/`: ScalaTest suites for the CLI, drawing pipeline, graph inspection, solvers, and layout behavior.
-- `build.sbt`: Scala 3.8.2 build, sbt-native-packager configuration, and dependencies including OR-Tools and ScalaTest.
+- `build.sbt`: Scala 3.10.1 build, sbt-native-packager configuration, and dependencies including OR-Tools and ScalaTest.
 
 The repository root contains example graphs, drawings, experiment data, and solver artifacts alongside source files; distinguish these from generated build output when cleaning the tree.
