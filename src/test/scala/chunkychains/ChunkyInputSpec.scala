@@ -722,6 +722,8 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
       withClue(err)(code shouldBe 0)
       out should include("Use confluent edges?")
       out should include("Crossing minimization")
+      out should include("portfolio")
+      out should include("track-greedy")
       out should include("Balance vertices between bucket sides?")
       out should include("Confluent tracks:")
       out should include("SAT crossing minimization")
@@ -773,6 +775,88 @@ class ChunkyInputSpec extends AnyFlatSpec with Matchers:
         if method == "sat" then out should include("SAT crossing minimization")
         else out should not include "SAT crossing minimization"
         os.read(output) should include("<svg")
+      end for
+    finally os.remove.all(dir)
+    end try
+
+  it should "offer and run the track-aware crossing heuristics with confluent edges" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      os.write(graph, "graph { 0 -- 1; 1 -- 2; 2 -- 3; }")
+      for method <- Seq("portfolio", "ordering", "track-greedy") do
+        val output = dir / s"$method.html"
+        val (code, out, err) = run(
+          Seq(
+            "--non-interactive",
+            "--bucketwidth",
+            "skip",
+            "--arrangement",
+            "adaptive",
+            "--capacity",
+            "1",
+            "--optimization",
+            "none",
+            "--confluent",
+            "--crossings",
+            method,
+            "-o",
+            output.toString,
+            graph.toString
+          )
+        )
+        withClue(s"$method: $err")(code shouldBe 0)
+        out should include(s"($method")
+        os.read(output) should include("<svg")
+      end for
+    finally os.remove.all(dir)
+    end try
+
+  it should "reject balance for the track-aware heuristics" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { 0 -- 1; }")
+      val (code, _, err) = run(
+        Seq(
+          "--non-interactive",
+          "--confluent",
+          "--crossings",
+          "portfolio",
+          "--balance",
+          "-o",
+          output.toString,
+          graph.toString
+        )
+      )
+      code shouldBe 1
+      err should include("requires SAT")
+      os.exists(output) shouldBe false
+    finally os.remove.all(dir)
+    end try
+
+  it should "reject track-aware crossing heuristics with individual edges before writing output" in:
+    val dir = os.temp.dir(prefix = "chunky-cli-")
+    try
+      val graph = dir / "graph.gv"
+      val output = dir / "graph.html"
+      os.write(graph, "graph { 0 -- 1; }")
+      for method <- Seq("portfolio", "ordering", "track-greedy") do
+        val (code, _, err) = run(
+          Seq(
+            "--non-interactive",
+            "--no-confluent",
+            "--crossings",
+            method,
+            "-o",
+            output.toString,
+            graph.toString
+          )
+        )
+        withClue(method)(code shouldBe 1)
+        err should include("requires confluent edges")
+        os.exists(output) shouldBe false
       end for
     finally os.remove.all(dir)
     end try

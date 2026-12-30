@@ -6,7 +6,14 @@ package chunkychains.io
 import chunkychains.core.{ClusterGraph, SimpleGraph}
 import chunkychains.draw.ChainEmbedding
 import chunkychains.draw.ChainEmbedding.Track
-import chunkychains.layout.{ConfluentLayout, ConGreedy, OrderedCC}
+import chunkychains.layout.{
+  ConfluentLayout,
+  ConGreedy,
+  CrossingPortfolio,
+  OrderedCC,
+  TrackGreedy,
+  TrackOrdering
+}
 import chunkychains.optimize.{BucketIntegrity, Bucketwidth, Crossings, OptimizationResult, ORTools}
 import java.io.{BufferedReader, InputStreamReader, PrintWriter}
 import java.nio.charset.StandardCharsets
@@ -52,7 +59,7 @@ object Chunky:
     |  --dense / --no-dense        Enable/disable dense SAT bucket integrity and optimization
     |  --optimization METHOD       heuristic, sat, or none (default: heuristic)
     |  --confluent / --no-confluent Enable/disable confluent edges (default: enabled)
-    |  --crossings METHOD           sat or greedy (default: sat)
+    |  --crossings METHOD           sat, portfolio, ordering, track-greedy, greedy (default: sat)
     |  --balance / --no-balance    Balance SAT crossing layouts (default: enabled)
     |  --safe-geometry / --no-safe-geometry  Use safe geometry (default: off)
     |  --style STYLE               input or default (default: input)
@@ -179,8 +186,8 @@ object Chunky:
           if arg.startsWith("--crossings=") then Right(arg.drop("--crossings=".length))
           else nextValue(arg)
         value match
-          case Left(error)                                            => return Left(error)
-          case Right(method) if Set("sat", "greedy").contains(method) => crossings = Some(method)
+          case Left(error)                                              => return Left(error)
+          case Right(method) if Chunky.crossingMethods.contains(method) => crossings = Some(method)
           case Right(method) => return Left(s"Unknown crossing method: $method")
       else if !positionalOnly && Seq(
           "--time-limit",
@@ -257,6 +264,10 @@ object Chunky:
   private case class Arrangement(graph: ClusterGraph, capacity: Int, dense: Boolean = false)
   private case class SelectedTracks(tracks: IndexedSeq[Seq[Track]], confluent: Boolean)
   private case class SelectedEmbedding(embedding: ChainEmbedding, confluent: Boolean)
+
+  private[io] val crossingMethods =
+    IndexedSeq("sat", "portfolio", "ordering", "track-greedy", "greedy")
+  private val heuristicMethods = Set("portfolio", "ordering", "track-greedy")
 
   private def settings(seconds: Int): ORTools.Settings =
     ORTools.defaults.copy(timeLimit = seconds.seconds, verbose = false)
@@ -692,7 +703,10 @@ object Chunky:
     prompt
       .confirm("Use confluent edges?", default = true, options.confluent)
       .flatMap: confluent =>
-        if !confluent then Right(SelectedTracks(ConfluentLayout.pseudoTracks(g), false))
+        if !confluent then
+          if options.crossings.exists(heuristicMethods) then
+            Left(s"${options.crossings.get} crossing minimization requires confluent edges")
+          else Right(SelectedTracks(ConfluentLayout.pseudoTracks(g), false))
         else if options.crossings.contains("greedy") then
           Left("Greedy crossing minimization does not support confluent edges")
         else solveConfluentTracks(g, options, prompt, out)
@@ -730,7 +744,7 @@ object Chunky:
             case Left(error)          => return Left(error)
             case Right(`alternative`) =>
               out.println("Using individual edges and greedy crossings")
-              return Right(SelectedEmbedding(ConGreedy(g).mkEmbedding, false))
+              return Right(SelectedEmbedding(ConGreedy(g, verbose = false).mkEmbedding, false))
             case Right("retry") =>
               val suggested = math.min(Int.MaxValue.toLong, limit.toLong * 2).toInt
               prompt.integer("Time limit in seconds", 1, Int.MaxValue, suggested) match
@@ -749,19 +763,51 @@ object Chunky:
       prompt: WizardPrompt,
       out: PrintWriter
   ): Either[String, SelectedEmbedding] =
-    val choices = if selected.confluent then IndexedSeq("sat") else IndexedSeq("sat", "greedy")
+    val choices =
+      if selected.confluent then IndexedSeq("sat", "portfolio", "ordering", "track-greedy")
+      else IndexedSeq("sat", "greedy")
     prompt
       .choose("Crossing minimization", choices, "sat", options.crossings)
       .flatMap:
-        case "greedy" if options.balance.contains(true) =>
-          Left("--balance requires SAT crossing minimization")
-        case "greedy" => Right(SelectedEmbedding(ConGreedy(g).mkEmbedding, false))
-        case "sat"    =>
+        case method if method != "sat" && options.balance.contains(true) =>
+          Left(s"--balance requires SAT crossing minimization, not $method")
+        case "greedy" if selected.confluent =>
+          Left("Greedy crossing minimization does not support confluent edges")
+        case "greedy" =>
+          val cg = ConGreedy(g, verbose = false)
+          val emb = cg.mkEmbedding
+          out.println(s"Crossings: ${cg.CROSSINGS_GLOBAL_DEBUG} (greedy)")
+          Right(SelectedEmbedding(emb, false))
+        case method if heuristicMethods(method) && !selected.confluent =>
+          Left(s"$method crossing minimization requires confluent edges")
+        case method if heuristicMethods(method) =>
+          heuristicCrossings(g, selected, method, out)
+        case "sat" =>
           prompt
             .confirm("Balance vertices between bucket sides?", default = true, options.balance)
             .flatMap(balance => satCrossings(g, selected, balance, options, prompt, out))
         case other => Left(s"Unknown crossing method: $other")
   end selectCrossings
+
+  private def heuristicCrossings(
+      g: ClusterGraph,
+      selected: SelectedTracks,
+      method: String,
+      out: PrintWriter
+  ): Either[String, SelectedEmbedding] =
+    val label = s"$method crossing heuristic"
+    try
+      val (count, embedding) = progress(label, out):
+        method match
+          case "ordering" =>
+            TrackOrdering.run(ConGreedy(g, verbose = false).mkEmbedding, selected.tracks)
+          case "track-greedy" => TrackGreedy.run(g, selected.tracks)
+          case _              => CrossingPortfolio.run(g, selected.tracks)
+      out.println(s"Crossings: $count (${method})")
+      Right(SelectedEmbedding(embedding, selected.confluent))
+    catch case NonFatal(e) => Left(Option(e.getMessage).getOrElse(e.toString))
+    end try
+  end heuristicCrossings
 
   /** Returns an exit code; streams and prompts are injected for testing. */
   def run(args: Seq[String], prompt: WizardPrompt, out: PrintWriter, err: PrintWriter): Int =

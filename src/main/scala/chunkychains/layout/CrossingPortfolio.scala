@@ -15,5 +15,8 @@ object CrossingPortfolio:
     if ordered._1 <= greedy._1 then ordered else greedy
 
   def run(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]]): Candidate =
-    best(TrackOrdering.run(ConGreedy(g).mkEmbedding, tracks), TrackGreedy.run(g, tracks))
+    best(
+      TrackOrdering.run(ConGreedy(g, verbose = false).mkEmbedding, tracks),
+      TrackGreedy.run(g, tracks)
+    )
 end CrossingPortfolio

@@ -9,7 +9,7 @@ import ConGreedy.*
 
 import collection.mutable, collection.BitSet
 
-class ConGreedy(g: ClusterGraph):
+class ConGreedy(g: ClusterGraph, verbose: Boolean = true):
   var CROSSINGS_GLOBAL_DEBUG = 0
 
   def mkEmbedding =
@@ -26,7 +26,7 @@ class ConGreedy(g: ClusterGraph):
     val (left = bottomLeft, right = bottomRight) =
       orderCluster(cid = g.numberOfClusters - 1, prev)
     val (top, bottom) = (topRight ++ topLeft, bottomLeft ++ bottomRight)
-    println(s"Crossings: $CROSSINGS_GLOBAL_DEBUG")
+    if verbose then println(s"Crossings: $CROSSINGS_GLOBAL_DEBUG")
     draw.ChainEmbedding(g, top, bottom, interBuf.toIndexedSeq)
   end mkEmbedding
 
@@ -51,8 +51,8 @@ class ConGreedy(g: ClusterGraph):
 
     val (l, r) = state.res.splitAt(state.res.indexOf(g.numberOfVertices))
     CROSSINGS_GLOBAL_DEBUG += crossings
-    if l.isEmpty then println(s"[WARN] empty left partition in cluster $cid")
-    if r.isEmpty then println(s"[WARN] empty right partition in cluster $cid")
+    if verbose && l.isEmpty then println(s"[WARN] empty left partition in cluster $cid")
+    if verbose && r.isEmpty then println(s"[WARN] empty right partition in cluster $cid")
     if l.isEmpty then
       (left = IndexedSeq(r.tail.head), crossings = crossings, right = r.tail.tail.toIndexedSeq)
     else (left = l.toIndexedSeq, crossings = crossings, right = r.tail.toIndexedSeq)

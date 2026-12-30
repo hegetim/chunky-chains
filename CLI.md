@@ -25,7 +25,7 @@ Existing files require confirmation interactively or `--overwrite` in non-intera
 2. **For a new arrangement, choose bucketwidth and capacity.** The bucketwidth search defaults to SAT for at most 150 vertices and to a heuristic for larger graphs. It may be skipped. Capacity defaults to the computed width or heuristic upper bound, if available; otherwise it uses `min(max(1, floor(n/2)), max(1, ceil(1.5 * maxDegree)))`. Smaller capacity can force long edges and does not directly specify the drawing's pixel width.
 3. **Select an arrangement.** When a computed width fits the selected capacity, its arrangement is the default. Otherwise, SAT bucket integrity is the default for at most 40 vertices and adaptive arrangement for larger graphs. An ordered arrangement based on a computed width ordering is also available. Dense mode is optional for SAT bucket integrity.
 4. **Optimize buckets.** Heuristic optimization is the default; SAT max-inner or no optimization may be selected. Optimization can move vertices, including when reusing an input assignment. Select `--optimization none` to preserve it. The dense bucket limit applies if and only if the selected arrangement came from dense SAT bucket integrity. Long edges are retained as annotations, not passed into the short-edge optimization.
-5. **Choose edges and crossings.** Confluent edges, SAT crossing minimization, and balancing are enabled by default. Greedy crossing minimization is available only with individual edges. Confluent edges may not preserve individual input edge colors.
+5. **Choose edges and crossings.** Confluent edges, SAT crossing minimization, and balancing are enabled by default. The fast track-aware heuristics `portfolio` (better of the two below), `ordering`, and `track-greedy` are alternatives for confluent edges; they ignore `--balance`. `greedy` remains available only with individual edges. Confluent edges may not preserve individual input edge colors.
 6. **Choose appearance and write HTML.** Input styles and explicit input labels are used by default; missing labels are omitted. Standard geometry is the default, with safe geometry available as an opt-in.
 
 Long edges are represented by annotations at their endpoints rather than continuous edges. These depend on vertex labels: if an endpoint has no displayed label, the CLI warns that some annotations will be unusable. `--labels id-fallback` supplies IDs where input labels are missing; `--labels none` suppresses all labels and makes long-edge annotations unusable.
@@ -43,7 +43,7 @@ Solver calls default to **1,800 seconds per call**, not per graph or batch. The 
 | `--dense` / `--no-dense` | Enable or disable dense SAT bucket integrity; optimization inherits the selected arrangement's dense mode. |
 | `--optimization heuristic\|sat\|none` | Bucket optimization; default `heuristic`. |
 | `--confluent` / `--no-confluent` | Enable or disable confluent edges; default enabled. |
-| `--crossings sat\|greedy` | Crossing minimization; default `sat`. Greedy requires `--no-confluent`. |
+| `--crossings sat\|portfolio\|ordering\|track-greedy\|greedy` | Crossing minimization; default `sat`. The heuristics ignore `--balance`; `portfolio`, `ordering`, and `track-greedy` require confluent edges, while `greedy` requires `--no-confluent`. |
 | `--balance` / `--no-balance` | Balance SAT crossing layouts; default enabled. |
 | `--safe-geometry` / `--no-safe-geometry` | Enable or disable safe drawing geometry; default disabled. |
 | `--style input\|default` | Use supported input styles or built-in defaults; default `input`. |
@@ -71,6 +71,9 @@ chunky --non-interactive --arrangement reuse --optimization none watzmann.gv
 
 # Use individual edges and a fast greedy crossing layout
 chunky --non-interactive --no-confluent --crossings greedy graph.gv
+
+# Use the fast track-aware portfolio heuristic with confluent edges
+chunky --non-interactive --crossings portfolio graph.gv
 
 # Draw all .gv files in a directory, supplying IDs for missing labels
 chunky --non-interactive --labels id-fallback -o drawings graphs
