@@ -105,10 +105,81 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
       .map(s => s.objective -> mkEmbedding(s.solution))
   end solveMilp
 
-  def solveSat(settings: ORTools.Settings = ORTools.defaults) =
-    def x(u: TorV, v: TorV) = variable.bin(s"x${u.show}_${v.show}")
-    def y(u: TorV, v: TorV, s: TorV, t: TorV) =
-      variable.bin(s"y${u.show}_${v.show}_${s.show}_${t.show}")
+  private def orderId(u: TorV, v: TorV) = s"x${u.show}_${v.show}"
+  private def crossingId(u: TorV, v: TorV, s: TorV, t: TorV) =
+    s"y${u.show}_${v.show}_${s.show}_${t.show}"
+
+  private def crossingPairs(cid: Int) =
+    val top = tracks.lift(cid - 1).getOrElse(Nil)
+    val bottom = tracks.lift(cid).getOrElse(Nil)
+    val es = (for (t, i) <- top.zipWithIndex; v <- t.toVertices.iterator
+    yield TorV.Track(cid - 1, i) -> TorV.Vertex(v)) ++
+      g.edgesInCluster(cid).map(e => TorV.Vertex(e.from) -> TorV.Vertex(e.to)) ++
+      (for (t, i) <- bottom.zipWithIndex; v <- t.fromVertices.iterator
+      yield TorV.Vertex(v) -> TorV.Track(cid, i))
+    for
+      ((u, v), i) <- es.iterator.zipWithIndex
+      (s, t) <- es.iterator.drop(i + 1) if u != s && u != t && v != s && v != t
+    yield (u, v, s, t)
+  end crossingPairs
+
+  /** A complete feasible CP-SAT assignment for this model, not an objective cutoff. */
+  def satHints(emb: ChainEmbedding): Map[String, Int] =
+    require(emb.base eq g, "hint must use the model graph")
+    require(
+      emb.intermediate.size == g.numberOfClusters - 2 && emb.tracks.size == tracks.size &&
+        tracks.size == g.numberOfClusters - 1,
+      "wrong number of buckets or gates"
+    )
+    val hints = collection.mutable.Map.empty[String, Int]
+    val gates = tracks.indices.map: cid =>
+      // Match occurrences, not only distinct tracks. Undo the drawing reflection once per gate.
+      val remaining = collection.mutable.ArrayBuffer.from(tracks(cid).zipWithIndex)
+      val gate = emb
+        .tracks(cid)
+        .map: track =>
+          val index = remaining.indexWhere(_._1 == track)
+          require(index >= 0, s"unexpected track at transition $cid")
+          TorV.Track(cid, remaining.remove(index)._2)
+      require(remaining.isEmpty, s"missing tracks at transition $cid")
+      if cid % 2 == 0 then gate else gate.reverse
+    for cid <- 0 until g.numberOfClusters do
+      val left = emb.group(cid, LR.Left)
+      val right = emb.group(cid, LR.Right)
+      require(
+        (left ++ right).sorted == g.verticesInCluster(cid).sorted,
+        s"invalid vertices in bucket $cid"
+      )
+      val top = gates.lift(cid - 1).getOrElse(Nil)
+      val bottom = gates.lift(cid).getOrElse(Nil)
+      if balancedInternal(cid) && bottom.nonEmpty then
+        require((left.size - right.size).abs <= 1, s"unbalanced hint in bucket $cid")
+      val (before, after) = if cid % 2 == 0 then (left, right) else (right.reverse, left.reverse)
+      val order = top ++ before.map(TorV.Vertex(_)) ++ bottom ++ after.map(TorV.Vertex(_))
+      val pos = order.zipWithIndex.toMap
+      for u <- order; v <- order if u != v do
+        hints(orderId(u, v)) = if pos(u) < pos(v) then 1 else 0
+      for (u, v, s, t) <- crossingPairs(cid) do
+        val lo = pos(u) min pos(v)
+        val hi = pos(u) max pos(v)
+        def inside(a: TorV) = lo < pos(a) && pos(a) < hi
+        hints(crossingId(u, v, s, t)) = if inside(s) != inside(t) then 1 else 0
+    end for
+    hints.toMap
+  end satHints
+
+  def solveSat(
+      settings: ORTools.Settings = ORTools.defaults,
+      initial: Option[ChainEmbedding] = None
+  ) = solveWithHints(settings, initial.map(satHints).getOrElse(Map.empty), fixHints = false)
+
+  private[chunkychains] def solveWithHints(
+      settings: ORTools.Settings,
+      hints: Map[String, Int],
+      fixHints: Boolean
+  ) =
+    def x(u: TorV, v: TorV) = variable.bin(orderId(u, v))
+    def y(u: TorV, v: TorV, s: TorV, t: TorV) = variable.bin(crossingId(u, v, s, t))
 
     val frags = collection.mutable.ArrayBuffer.empty[SatExpr.InSatModel]
     val ys = collection.mutable.ArrayBuffer.empty[SatExpr.Literal]
@@ -146,16 +217,7 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
         frags += mvs.map(x(TorV.Track(cid, 0), _)).sumAll <= ub
         frags += mvs.map(x(TorV.Track(cid, 0), _)).sumAll >= lb
 
-      val es = (for (t, i) <- topGate.zipWithIndex; v <- t.toVertices.iterator
-      yield TorV.Track(t.fromCluster, i) -> TorV.Vertex(v))
-        ++ (for e <- g.edgesInCluster(cid) yield TorV.Vertex(e.from) -> TorV.Vertex(e.to))
-        ++ (for (b, i) <- btmGate.zipWithIndex; v <- b.fromVertices.iterator
-        yield TorV.Vertex(v) -> TorV.Track(b.fromCluster, i))
-
-      for
-        ((u, v), i) <- es.zipWithIndex
-        (s, t) <- es.drop(i + 1) if u != s && u != t && v != s && v != t
-      do
+      for (u, v, s, t) <- crossingPairs(cid) do
         ys += y(u, v, s, t)
         frags += y(u, v, s, t) | !x(u, s) | !x(s, v) | !x(v, t)
         frags += y(u, v, s, t) | !x(s, u) | !x(u, t) | !x(t, v)
@@ -173,9 +235,18 @@ class Crossings(g: ClusterGraph, tracks: IndexedSeq[Seq[Track]], balance: Boolea
     val objective: SatExpr.InSatObj =
       if ys.isEmpty then SatExpr.IntExpr.Const(0) else ys.toSeq.sumAll
     ORTools
-      .solveSat(frags.toSeq, Some(objective), maximize = false, settings)
-      .map(sol => sol.objective -> mkEmbedding(sol.allVars.toMap))
-  end solveSat
+      .solveSat(
+        frags.toSeq,
+        Some(objective),
+        maximize = false,
+        settings,
+        hints = hints,
+        extraParams = p => if fixHints then p.setFixVariablesToTheirHintedValue(true)
+      )
+      .map: sol =>
+        if fixHints then require(sol.toHints == hints, "assignment must cover all model variables")
+        sol.objective -> mkEmbedding(sol.allVars.toMap)
+  end solveWithHints
 
   private def mkEmbedding(sol: Map[String, Double]) =
     val buckets = collection.mutable.ArrayBuffer.empty[(IndexedSeq[Int], IndexedSeq[Int])]

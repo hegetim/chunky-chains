@@ -42,13 +42,7 @@ class ConGreedy(g: ClusterGraph):
         (x, y) <- state.closedEdges if x != u && y != u
         (px, pu, py) = (state.pos(x), state.pos(u), state.pos(y))
         if px != pu && py != pu
-      do
-        val (pmin, pmax) = (px min py, px max py)
-        val po = prev.size
-        if pmin < pu && pu < pmax then
-          for i <- pmax - po + 1 until marks.length do marks(i) += 1.0
-          for i <- 0 to pmin - po do marks(i) += 1.0
-        else for i <- (pmin - po + 1 max 0) to pmax - po do marks(i) += 1.0
+      do markCrossings(marks, prev.size, px, pu, py)
       end for
       val (cx, i) = marks.zipWithIndex.min
       state.place(v.id, i)
@@ -66,7 +60,22 @@ class ConGreedy(g: ClusterGraph):
 end ConGreedy
 
 object ConGreedy:
-  private[ConGreedy] class Unplaced(
+  /** Mark slots where the chord to u alternates with the closed chord xy. */
+  private[layout] def markCrossings(
+      marks: Array[Double],
+      po: Int,
+      px: Int,
+      pu: Int,
+      py: Int
+  ): Unit =
+    val (pmin, pmax) = (px min py, px max py)
+    if pmin < pu && pu < pmax then
+      for i <- pmax - po + 1 until marks.length do marks(i) += 1.0
+      for i <- 0 to pmin - po do marks(i) += 1.0
+    else for i <- (pmin - po + 1 max 0) to pmax - po do marks(i) += 1.0
+  end markCrossings
+
+  private[layout] class Unplaced(
       val id: Int,
       var placed: Int,
       var unplaced: Int
